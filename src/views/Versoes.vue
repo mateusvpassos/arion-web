@@ -94,11 +94,11 @@ function confirmar() {
   width: 40px; height: 40px; border-radius: 50%; background: var(--chip); display: grid; place-items: center;
   font-weight: 600; flex: none;
 }
-.n.atual { background: var(--primary); color: var(--on-primary); }
+.n.atual { background: var(--accent); color: var(--on-accent); }
 .title.small { font-size: 16px; }
 .resumo { font-size: 13px; color: var(--muted); }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; margin-bottom: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 20px; overflow: hidden; margin-bottom: 14px; }
 .seg button { background: none; border: 0; padding: 8px 16px; }
-.seg button.on { background: var(--chip); color: var(--primary); }
+.seg button.on { background: var(--chip); color: var(--accent); }
 .grande { width: 100%; margin-top: 20px; padding: 14px; }
 </style>

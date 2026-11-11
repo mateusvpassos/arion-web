@@ -45,9 +45,9 @@ const pontos = computed(() => (f.value?.casas ?? []).map((casa, i) => {
 <style scoped>
 .dialog { width: auto; min-width: 260px; text-align: center; }
 .braco { display: block; margin: 8px auto 0; }
-line { stroke: color-mix(in srgb, var(--primary) 60%, transparent); stroke-width: 1.4; }
-.cheio { fill: var(--primary); }
-.solta { fill: none; stroke: var(--primary); stroke-width: 1.5; }
-.fr { fill: var(--primary); font-size: 12px; font-weight: 700; font-family: 'Geist', sans-serif; }
+line { stroke: color-mix(in srgb, var(--accent) 60%, transparent); stroke-width: 1.4; }
+.cheio { fill: var(--accent); }
+.solta { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.fr { fill: var(--accent); font-size: 12px; font-weight: 700; font-family: 'Geist', sans-serif; }
 .nota { font-size: 11px; }
 </style>

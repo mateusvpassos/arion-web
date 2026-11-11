@@ -34,6 +34,6 @@ const itens = computed(() => [
 
 <style scoped>
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 12px 40px; }
-.ic { color: var(--primary); margin: 0 4px; }
+.ic { color: var(--accent); margin: 0 4px; }
 .title.small { font-size: 16px; }
 </style>

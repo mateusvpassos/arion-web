@@ -202,9 +202,9 @@ async function importar(e: Event) {
   width: 44px; height: 44px; border-radius: 50%; border: 3px solid transparent;
   display: grid; place-items: center; color: #fff;
 }
-.cor.on { border-color: var(--fg); }
-input[type='range'] { width: 100%; padding: 0; accent-color: var(--primary); background: transparent; }
-.switch { width: 22px; height: 22px; accent-color: var(--primary); }
+.cor.on { border-color: var(--text); }
+input[type='range'] { width: 100%; padding: 0; accent-color: var(--accent); background: transparent; }
+.switch { width: 22px; height: 22px; accent-color: var(--accent); }
 .tecla { margin-top: 10px; }
 .full { width: 100%; margin-bottom: 6px; }
 .ok { color: var(--ok); }

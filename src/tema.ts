@@ -25,7 +25,7 @@ function hsl(argb: number): [number, number, number] {
 const c = (h: number, s: number, l: number) =>
   `hsl(${((h % 360) + 360) % 360} ${Math.round(Math.min(1, s) * 100)}% ${Math.round(l * 1000) / 10}%)`;
 
-const VARS = ['--primary', '--on-primary', '--grad', '--accent-soft', '--accent-ring', '--accent-text',
+const VARS = ['--accent', '--on-accent', '--grad', '--accent-soft', '--accent-line', '--accent-ring', '--accent-text',
   '--chord', '--chord-forte', '--tertiary'];
 
 /** Cor forte/escura da cor do tema p/ fundo branco (PDF, Word, imagem). */
@@ -60,12 +60,12 @@ export function aplicarTema(argb: number, tema: 'dark' | 'light') {
     '--tertiary': c(h + 32, s, 0.52),
     ...(tema === 'dark'
       ? {
-          '--primary': c(h, s, 0.68), '--on-primary': '#0b0c10', '--accent-text': c(h, s, 0.82),
-          '--chord': c(h, s, 0.74), '--accent-soft': a(0.62, 0.15), '--accent-ring': a(0.62, 0.34),
+          '--accent': c(h, s, 0.68), '--on-accent': '#0b0c10', '--accent-text': c(h, s, 0.82),
+          '--chord': c(h, s, 0.74), '--accent-soft': a(0.62, 0.15), '--accent-line': a(0.62, 0.5), '--accent-ring': a(0.62, 0.34),
         }
       : {
-          '--primary': c(h, s, 0.42), '--on-primary': '#ffffff', '--accent-text': c(h, s, 0.3),
-          '--chord': corForte(argb), '--accent-soft': a(0.45, 0.12), '--accent-ring': a(0.45, 0.3),
+          '--accent': c(h, s, 0.42), '--on-accent': '#ffffff', '--accent-text': c(h, s, 0.3),
+          '--chord': corForte(argb), '--accent-soft': a(0.45, 0.12), '--accent-line': a(0.45, 0.5), '--accent-ring': a(0.45, 0.3),
         }),
   };
   for (const [k, v] of Object.entries(vals)) st.setProperty(k, v);

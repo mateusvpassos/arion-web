@@ -517,7 +517,7 @@ function enviar(nota: string) {
 .titulo { font-size: 20px; font-weight: 700; }
 .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .grow { flex: 1; min-width: 200px; }
-.mini { display: flex; flex-direction: column; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--faint); gap: 4px; }
+.mini { display: flex; flex-direction: column; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); gap: 4px; }
 .mini input { width: 84px; text-align: center; padding: 8px; }
 .tap { padding: 9px 14px; }
 .tags { align-items: center; }
@@ -528,12 +528,12 @@ function enviar(nota: string) {
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 60vh; }
 textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-height: 60vh; }
 .previa { overflow: auto; max-height: 75vh; }
-.banner.ok { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--fg); }
+.banner.ok { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--text); }
 .okt { color: var(--ok); margin: 0; }
-.modos { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; background: var(--surface-1); border: 1px solid var(--line); border-radius: 11px; }
+.modos { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 11px; }
 .seg { display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 0; border-radius: 8px; background: transparent; padding: 0 14px; font-size: 13.5px; color: var(--muted); }
-.seg:hover { color: var(--fg); }
-.seg.on { background: var(--chip); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
+.seg:hover { color: var(--text); }
+.seg.on { background: var(--chip); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-2); }
 .seg .ms { font-size: 18px; }
 
 /* modo Acordes */
@@ -541,11 +541,11 @@ textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-hei
 .secao { padding: 6px 8px 8px; }
 .sec-topo { display: flex; align-items: center; gap: 2px; }
 .sec-nome {
-  flex: 1; text-align: left; border: 0; background: transparent; color: var(--primary);
+  flex: 1; text-align: left; border: 0; background: transparent; color: var(--accent);
   font-size: 13px; font-weight: 800; letter-spacing: 1px; padding: 8px 4px;
 }
 .vl { padding: 2px 12px; border-radius: 8px; font-family: var(--mono); font-size: 16px; overflow-x: auto; }
-.vl.sobre { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.vl.sobre { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .vl.armado { cursor: crosshair; }
 .vl.armado .vletra { cursor: crosshair; }
 .vac { position: relative; height: 22px; white-space: pre; }
@@ -558,7 +558,7 @@ textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-hei
   display: block; width: 100%; font-family: var(--mono); font-size: 16px; padding: 0; border: 0;
   border-radius: 0; background: transparent; line-height: 1.25; letter-spacing: 0;
 }
-.vletra:focus { border-bottom: 1px solid var(--primary); }
+.vletra:focus { border-bottom: 1px solid var(--accent); }
 .pc.tom:not(.on) { border-color: var(--accent-ring); }
 .opcao {
   all: unset; display: block; cursor: pointer; padding: 9px 10px; border-radius: 8px;
@@ -570,7 +570,7 @@ textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-hei
 .letra { white-space: pre-wrap; font-family: inherit; line-height: 1.45; max-height: 52vh; overflow: auto; margin: 6px 0; }
 .paleta {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; background: var(--surface-1); border-top: 1px solid var(--line);
+  padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--border);
 }
 .plbl { font-weight: 700; flex: none; }
 .pchips { display: flex; gap: 6px; overflow-x: auto; flex: 1; padding-bottom: 2px; }

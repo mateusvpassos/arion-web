@@ -64,7 +64,7 @@ const sublinha = (s: Song) => [s.key, s.artist, s.nomeVersao ? rotulo(s) : '', j
 .lista li { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 8px; cursor: pointer; }
 .lista li:hover { background: var(--chip); }
 .lista li.off { opacity: 0.55; cursor: default; }
-.caixa { color: var(--primary); }
+.caixa { color: var(--accent); }
 .grow { flex: 1; min-width: 0; }
 .fab { position: fixed; right: 20px; bottom: 20px; }
 </style>

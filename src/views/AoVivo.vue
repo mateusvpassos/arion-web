@@ -89,6 +89,6 @@ meuNome();
 .dica { font-size: 13px; margin: 8px 0 0; }
 .modos { display: flex; gap: 6px; flex-wrap: wrap; }
 .peer { display: flex; align-items: center; gap: 12px; padding: 8px 4px; }
-.peer .ms { color: var(--primary); }
+.peer .ms { color: var(--accent); }
 .ok { color: var(--ok); margin: 0; }
 </style>

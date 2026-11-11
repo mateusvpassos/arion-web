@@ -112,7 +112,7 @@ const base = import.meta.env.BASE_URL;
 }
 .grupos li:hover { background: var(--chip); }
 .av {
-  width: 34px; height: 34px; border-radius: 50%; background: var(--primary-container); color: #fff;
+  width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: #fff;
   display: grid; place-items: center; font-weight: 600; flex: none;
 }
 .av.grande { width: 46px; height: 46px; font-size: 20px; }

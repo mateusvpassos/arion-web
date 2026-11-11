@@ -181,7 +181,7 @@ const perm = ref(false);
         </p>
         <ul class="list">
           <li v-for="h in achadas" :key="h.song.id" v-clicavel class="row add-row" @click="marcar(h.song)">
-            <span aria-hidden="true" class="ms" :class="{ fill: sl.songIds.includes(h.song.id) }" style="color: var(--primary)">
+            <span aria-hidden="true" class="ms" :class="{ fill: sl.songIds.includes(h.song.id) }" style="color: var(--accent)">
               {{ sl.songIds.includes(h.song.id) ? 'check_box' : 'check_box_outline_blank' }}
             </span>
             <div class="grow">
@@ -209,9 +209,9 @@ const perm = ref(false);
 .topo { display: flex; gap: 8px; align-items: center; }
 .grow { flex: 1; min-width: 0; }
 .data { display: flex; align-items: center; gap: 6px; }
-.data .ms { color: var(--primary); }
+.data .ms { color: var(--accent); }
 .num {
-  width: 40px; height: 40px; border-radius: 50%; background: var(--primary-container); color: #fff;
+  width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: #fff;
   display: grid; place-items: center; font-weight: 600; flex: none;
 }
 :root[data-theme='light'] .num { color: #00105c; }

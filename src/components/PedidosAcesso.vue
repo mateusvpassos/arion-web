@@ -21,7 +21,7 @@ import { cloud, liberarPedido, recusarPedido } from '../cloud';
 
 <style scoped>
 .pedidos { list-style: none; margin: 0; padding: 0; }
-.pedidos li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pedidos li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
 .pedidos li:first-child { border-top: none; }
 .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 </style>

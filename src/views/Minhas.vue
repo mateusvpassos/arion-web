@@ -84,6 +84,6 @@ function novaMusica() {
 
 <style scoped>
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 12px 110px; }
-.trecho { color: var(--primary); font-style: italic; }
+.trecho { color: var(--accent); font-style: italic; }
 .tags { display: flex; gap: 4px; margin-top: 4px; }
 </style>

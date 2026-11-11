@@ -29,13 +29,13 @@ const linhas = computed(() => diffResumo(diffLinhas(textoDa(props.antes), textoD
 
 <style scoped>
 .campo { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.campo .ms { color: var(--primary); font-size: 20px; }
+.campo .ms { color: var(--accent); font-size: 20px; }
 .diff {
-  background: var(--card-hi); border-radius: 12px; padding: 8px 0; margin-top: 8px;
+  background: var(--surface); border-radius: 12px; padding: 8px 0; margin-top: 8px;
   font-family: var(--mono); font-size: 13px; line-height: 1.4; overflow-x: auto;
 }
 .l, .skip { padding: 0 12px; white-space: pre; }
-.skip { color: var(--faint); }
+.skip { color: var(--dim); }
 .add { background: var(--add-bg); }
-.del { background: var(--del-bg); text-decoration: line-through; text-decoration-color: var(--error); }
+.del { background: var(--del-bg); text-decoration: line-through; text-decoration-color: var(--danger); }
 </style>

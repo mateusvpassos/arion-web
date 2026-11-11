@@ -18,8 +18,8 @@ defineProps<{ titulo: string; sub?: string; semVoltar?: boolean }>();
 <style scoped>
 .bar {
   position: sticky; top: 0; z-index: 10; margin-bottom: 12px;
-  background: color-mix(in srgb, var(--surface-1) 88%, transparent); backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
   display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; min-height: 56px;
 }
 .t { flex: 1; min-width: 0; }

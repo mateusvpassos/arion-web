@@ -79,8 +79,8 @@ function puxarAqui() {
 .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px 120px; }
 .chips { margin: 4px 0 14px; }
 .rodape {
-  position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; background: var(--surface-1);
-  border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px;
+  position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; background: var(--panel);
+  border-top: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .rodape .btn { width: min(600px, 100%); }
 .ok { margin: 0; color: var(--ok); }

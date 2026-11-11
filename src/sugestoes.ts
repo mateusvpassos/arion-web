@@ -9,7 +9,7 @@ export function statusTexto(x: Sugestao): string {
 }
 export function statusIcone(st: string): { ic: string; cor: string } {
   if (st === 'aceita') return { ic: 'check_circle', cor: 'var(--ok)' };
-  if (st === 'recusada') return { ic: 'cancel', cor: 'var(--error)' };
-  if (st === 'cancelada') return { ic: 'remove_circle_outline', cor: 'var(--faint)' };
-  return { ic: 'hourglass_top', cor: 'var(--primary)' };
+  if (st === 'recusada') return { ic: 'cancel', cor: 'var(--danger)' };
+  if (st === 'cancelada') return { ic: 'remove_circle_outline', cor: 'var(--dim)' };
+  return { ic: 'hourglass_top', cor: 'var(--accent)' };
 }

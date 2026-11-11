@@ -287,13 +287,13 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
 .aceite { font-size: 12px; margin: 10px 0 0; }
 .baixar-apk { margin-top: 14px; text-decoration: none; }
 .vazio { text-align: center; padding: 32px 16px; list-style: none; }
-.vazio > .ms { font-size: 40px; color: var(--primary); }
+.vazio > .ms { font-size: 40px; color: var(--accent); }
 .vazio .title { font-weight: 650; margin: 8px 0 4px; }
 .vazio p { max-width: 420px; margin: 0 auto 14px; font-size: 14px; line-height: 1.45; }
-.grupo-em-uso:hover { color: var(--fg); }
+.grupo-em-uso:hover { color: var(--text); }
 .logo { width: 28px; height: 28px; margin: 0 2px 0 2px; }
 .wrap { max-width: 960px; margin: 0 auto; padding: 0 12px 110px; }
-.trecho { color: var(--primary); font-style: italic; }
+.trecho { color: var(--accent); font-style: italic; }
 .tags { display: flex; gap: 4px; margin-top: 4px; }
 .rep-ic { color: var(--muted); margin: 0 4px; }
 .tem { color: var(--accent-text); font-size: 19px; opacity: .8; }
@@ -301,7 +301,7 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
 .menu .ms { font-size: 20px; color: var(--muted); vertical-align: -5px; margin-right: 10px; }
 .menu-wrap { position: relative; }
 .menu {
-  position: absolute; right: 0; top: 44px; z-index: 20; background: var(--card-hi);
+  position: absolute; right: 0; top: 44px; z-index: 20; background: var(--surface);
   border-radius: 16px; padding: 6px 0; min-width: 190px; box-shadow: 0 8px 24px rgba(0,0,0,.35);
 }
 .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 12px 18px; font-size: 15px; }
@@ -310,5 +310,5 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
 .entrar { margin-top: 24px; }
 .acoes-entrar { display: flex; gap: 8px; flex-wrap: wrap; }
 .data { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.data .ms { color: var(--primary); }
+.data .ms { color: var(--accent); }
 </style>
