@@ -13,7 +13,7 @@ import { sugerir, nomeDe as nomeGrupo } from '../cloud';
 import { acervo, salvarA, sugerirA, podeEditarA, nomeDe as nomeAcervo, rotulo } from '../acervo';
 import { rascunho } from '../rascunho';
 import {
-  cifraEmCima, importText, suggestKey, detectMeta, isChordSymbol, campoHarmonico, copiarAcordes,
+  cifraEmCima, importText, suggestKey, detectMeta, isChordSymbol, arrumarAcorde, campoHarmonico, copiarAcordes,
 } from '../chordEngine';
 import { buscarLetras, paraSecoes, type LetraAchada } from '../letras';
 import type { Song, Section, SongLine, Chord } from '../types';
@@ -115,8 +115,9 @@ const paleta = computed(() => {
   return [...new Set([...extras.value, ...doTom.value, ...da, ...PALETA])];
 });
 const novoAcorde = ref(false);
-function addExtra(v: string) {
+function addExtra(digitado: string) {
   novoAcorde.value = false;
+  const v = arrumarAcorde(digitado);
   if (v && !extras.value.includes(v)) extras.value.unshift(v);
   if (v) armado.value = v;
 }
@@ -175,7 +176,7 @@ const editando = ref<{ si: number; li: number; ci: number } | null>(null);
 function salvarAcorde(v: string) {
   const e = editando.value!;
   editando.value = null;
-  if (v) { secs.value[e.si].lines[e.li].chords[e.ci].sym = v; mudou(); }
+  if (v) { secs.value[e.si].lines[e.li].chords[e.ci].sym = arrumarAcorde(v); mudou(); }
 }
 function apagarAcorde() {
   const e = editando.value!;

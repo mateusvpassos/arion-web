@@ -34,7 +34,7 @@ const PARTS = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/;
 // aceita sufixos em qualquer ordem: G7M, D9, D4, G7+, B7(4/9), A/C#, Cmaj7,
 // D7/9 (tensão com barra), Bø, Cº...
 const CHORD_TOK =
-  /^[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|º|°|ø|[0-9]+|[+\-]|[#b][0-9]+|\([^)]*\)|\/[A-G][#b]?|\/[#b+\-]?[0-9]+[+\-]?)*$/;
+  /^[A-G][#b]?(?:maj|min|m|M|dim|aug|sus|add|º|°|ø|[0-9]+|[+\-]|[#b][0-9]+|\([^)]*\)|\/[A-G][#b]?|\/[#b+\-]?[0-9]+[+\-#b]?)*$/;
 
 // marcações no meio das linhas de acorde: (2x), x2, bis, |, -, /, N.C., %
 const ANNOT_TOK =
@@ -66,31 +66,105 @@ function fixParens(t: string): string {
   return t;
 }
 
-/** Linha só de acordes (e marcações), com pelo menos um acorde de verdade. */
-function isChordLine(line: string): boolean {
-  const toks = line.match(/\S+/g);
-  if (!toks || toks.length === 0) return false;
+/** Grafia do acorde como o resto do app espera: "am7" -> "Am7", "F♯m" ->
+ *  "F#m", "CMaj7" -> "Cmaj7", "CΔ" -> "C7M". O que não é acorde volta como veio. */
+export function arrumarAcorde(t: string): string {
+  const limpo = t.trim();
+  let r = limpo
+    .replace(/♯/g, '#')
+    .replace(/♭/g, 'b')
+    .replace(/Maj|MAJ/g, 'maj')
+    .replace(/[Δ△]7?/g, '7M');
+  if (isChord(r)) return r;
+  r = r.replace(/^[a-g]/, (m) => m.toUpperCase()).replace(/\/[a-g](?=[#b]?$)/, (m) => m.toUpperCase());
+  return isChord(r) ? r : limpo;
+}
+
+/** Acordes e marcações da linha, com a coluna de cada um; null se a linha é
+ *  letra. Primeiro a leitura exata; se um item não encaixa, a tolerante. */
+function lerAcordes(line: string): Chord[] | null {
+  const out: Chord[] = [];
   let temAcorde = false;
-  for (const t of toks) {
-    if (isAnnot(t)) continue;
-    if (!isChord(fixParens(t))) return false;
+  for (const m of line.matchAll(/\S+/g)) {
+    if (isAnnot(m[0])) {
+      out.push({ sym: m[0], idx: m.index });
+      continue;
+    }
+    const c = fixParens(m[0]);
+    if (!isChord(c)) return lerTolerante(line);
+    out.push({ sym: c, idx: m.index });
     temAcorde = true;
   }
-  return temAcorde;
+  return temAcorde ? out : null;
+}
+
+// "2 vezes", "(2 vezes)", "( 2x )" -> uma marcação só: 2x, (2x)
+const VEZES = /(^|[\s|])((?:\(\s*)?)(\d+)\s*(?:vezes|vez|x)(?![A-Za-zÀ-ÿ0-9])((?:\s*\))?)/gi;
+const ENTRE_SEPARADORES = /[^\-–—|>→,;:]+/g;
+// acordes que também são palavra ("E a", "Em"): sozinhos não provam nada
+const PODE_SER_PALAVRA = new Set(['A', 'E', 'Em']);
+
+/** Leitura tolerante: vírgula, asterisco, "C-G-Am", "(G)", "2 vezes",
+ *  minúsculo, ♯/♭. Só vale se TODO item da linha for acorde ou marcação e se
+ *  houver um acorde que não possa ser palavra, p/ "E a" seguir letra. */
+function lerTolerante(line: string): Chord[] | null {
+  const out: Chord[] = [];
+  const resto = line.replace(VEZES, (m: string, antes: string, abre: string, n: string, fecha: string, pos: number) => {
+    out.push({ sym: abre && fecha ? `(${n}x)` : `${n}x`, idx: pos + antes.length });
+    return antes + ' '.repeat(m.length - antes.length);
+  });
+  let acordes = 0;
+  let certeza = false, minusculo = false, inequivoco = false;
+
+  // false = não é acorde nem marcação
+  const item = (t: string, idx: number): boolean => {
+    if (isAnnot(t)) {
+      out.push({ sym: t, idx });
+      return true;
+    }
+    const c = arrumarAcorde(t);
+    if (!isChord(c)) return false;
+    out.push({ sym: c, idx });
+    acordes++;
+    if (!PODE_SER_PALAVRA.has(c) && t !== 'bb') certeza = true;
+    if (t[0] !== c[0]) minusculo = true;
+    if (/[0-9#♯/]/.test(t)) inequivoco = true;
+    return true;
+  };
+
+  for (const m of resto.matchAll(/\S+/g)) {
+    let t = m[0];
+    let pos = m.index;
+    if (isAnnot(t)) {
+      item(t, pos);
+      continue;
+    }
+    const ini = /^[,;:*]*/.exec(t)![0].length;
+    t = t.slice(ini).replace(/[,;:.*…]+$/, '');
+    pos += ini;
+    if (/^\([^()]*\)$/.test(t)) {
+      t = t.slice(1, -1);
+      pos++;
+    } else {
+      const semParen = fixParens(t);
+      if (t.startsWith('(') && !semParen.startsWith('(')) pos++;
+      t = semParen;
+    }
+    if (t === '' || item(t, pos)) continue;
+    for (const p of t.matchAll(ENTRE_SEPARADORES)) if (!item(p[0], pos + p.index)) return null;
+  }
+  if (!certeza || (minusculo && acordes < 2 && !inequivoco)) return null;
+  return out.sort((a, b) => a.idx - b.idx);
+}
+
+/** Linha só de acordes (e marcações), com pelo menos um acorde de verdade. */
+function isChordLine(line: string): boolean {
+  return lerAcordes(line) !== null;
 }
 
 function mergeChordLyric(chordLine: string, lyric: string): SongLine {
-  const chords: Chord[] = [];
-  let maxCol = 0;
-  const re = /\S+/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(chordLine)) !== null) {
-    chords.push({ sym: isAnnot(m[0]) ? m[0] : fixParens(m[0]), idx: m.index });
-    if (m.index > maxCol) maxCol = m.index;
-  }
-  let lyr = lyric;
-  if (lyr.length < maxCol) lyr = lyr.padEnd(maxCol);
-  return { lyric: lyr, chords };
+  const chords = lerAcordes(chordLine) ?? [];
+  return { lyric: lyric.padEnd(Math.max(0, ...chords.map((c) => c.idx))), chords };
 }
 
 /** Linha de acordes que versão antiga gravou como LETRA (o parser não
@@ -156,7 +230,7 @@ export function repairChordLines(sections: Section[]): number {
 // "[Bis]", "[Fim]", "[Ad lib]" no meio da letra são texto, não acorde.
 const PALAVRA = /^[A-Za-zÀ-ÿ][a-zà-ÿ]{2,}$/;
 function bracketIsText(c: string): boolean {
-  if (isChord(fixParens(c))) return false;
+  if (isChord(arrumarAcorde(fixParens(c)))) return false;
   return c.trim() === '' || /\s/.test(c) || PALAVRA.test(c);
 }
 
@@ -177,7 +251,7 @@ export function parseLine(raw: string): SongLine {
       if (end > i) {
         const c = raw.slice(i + 1, end);
         if (!bracketIsText(c)) {
-          chords.push({ sym: c, idx: lyric.length });
+          chords.push({ sym: arrumarAcorde(c), idx: lyric.length });
           i = end + 1;
           continue;
         }
@@ -281,21 +355,29 @@ function stripResidue(line: string): string {
 
 // ---- seções escritas em texto ----
 
-// "Refrão:", "REFRÃO", "1ª Parte", "Parte 2", "Primeira parte", "Intro: C G".
+// "Refrão:", "REFRÃO", "1ª Parte", "Parte 2", "Primeira parte", "Intro: C G",
+// "Intro 2x: C G".
 // Só com palavra-chave conhecida, p/ "E Jesus disse:" continuar letra.
 const TEXT_HEAD = new RegExp(
   '^\\s*((?:(?:\\d+\\s*[ªºa°]?|primeira|segunda|terceira|quarta|quinta|sexta|' +
     's[ée]tima|[úu]ltima)\\s+)?' +
     '(?:intro(?:du[çc][ãa]o)?|refr[ãa]o|pr[ée][-\\s]?refr[ãa]o|coro|ponte|solo|' +
-    'final|verso|estrofe|parte|interl[úu]dio|outro|chorus|verse|bridge|riff|pré|pre)' +
-    '(?:\\s*\\d+)?(?:\\s*\\([^)]*\\))?)\\s*:?(.*)$',
+    'final|verso|estrofe|parte|interl[úu]dio|outro|chorus|verse|bridge|riff|' +
+    'instrumental|(?:passagem|tag)(?=[^:]*:)|pré|pre)' +
+    '(?:\\s*\\d+(?!\\s*x))?(?:\\s*\\d+\\s*x)?(?:\\s*\\([^)]*\\))?)\\s*:?(.*)$',
   'i',
 );
 
+const HEAD_PAREN = /^\s*\(([^()]+)\)\s*:?\s*(\S.*)$/;
+
 function textSection(line: string): [string, string] | null {
+  // "(Intro) C G" = "Intro: C G"; "(Refrão)" sozinho é "repete o refrão"
+  const par = HEAD_PAREN.exec(line);
+  if (par) line = `${par[1]}: ${par[2]}`;
   const m = TEXT_HEAD.exec(line);
   if (!m) return null;
-  const rest = m[2];
+  // "Intro - C G": o traço é separador, não marcação
+  const rest = m[2].replace(/^\s*[-–—]\s+(?=\S)/, '');
   if (rest.trim() !== '' && !isChordLine(rest)) return null;
   return [m[1].trim(), rest];
 }
@@ -306,7 +388,7 @@ function bracketSection(line: string): [string, string] | null {
   if (!m) return null;
   const name = m[1].trim();
   const rest = m[2];
-  if (isChord(fixParens(name)) || isAnnot(name) || hasInlineChord(rest)) return null;
+  if (isChord(arrumarAcorde(fixParens(name))) || isAnnot(name) || hasInlineChord(rest)) return null;
   return [name, rest];
 }
 
@@ -404,9 +486,32 @@ const DIR_SECAO = new Set(['comment', 'c', 'ci', 'cb', 'comment_italic', 'commen
  *  BOM...): grudados no acorde, "​D" deixava de ser acorde. */
 const INVISIVEIS = /[\u200B-\u200D\u2060\uFEFF]/g;
 
+const isLyric = (l: string | null) =>
+  l !== null && l.trim() !== '' && !isChordLine(l) && !isSectionLine(l) && !DIRECTIVE.test(l);
+
+/** Texto que veio com uma linha em branco entre o acorde e a letra (Word,
+ *  WhatsApp...): sem tirar, o acorde ficava numa linha e a letra em outra.
+ *  Só mexe se NENHUM acorde está colado na letra, p/ não juntar uma
+ *  introdução com o primeiro verso. */
+function tirarEspacoDuplo(l: string[]): string[] {
+  const vazia = (i: number) => l[i].trim() === '';
+  const vaos = new Set<number>();
+  for (let i = 0; i + 1 < l.length; i++) {
+    if (!isChordLine(l[i])) continue;
+    if (isLyric(l[i + 1])) return l;
+    if (i + 2 < l.length && vazia(i + 1) && isLyric(l[i + 2])) vaos.add(i + 1);
+  }
+  if (!vaos.size) return l;
+  const tudoDuplo = l.every((_, i) => i + 1 >= l.length || vazia(i) || vazia(i + 1));
+  if (!tudoDuplo && vaos.size < 2) return l;
+  // tudo duplo: cada vão perde uma linha em branco
+  return l.filter((_, i) => (tudoDuplo ? !(vazia(i) && i > 0 && !vazia(i - 1)) : !vaos.has(i)));
+}
+
 export function importText(text: string): Section[] {
-  const raw = fixCifraClub(text.replace(INVISIVEIS, '').replace(/\r/g, '').split('\n').map(stripTags))
-    .map(stripResidue);
+  const raw = tirarEspacoDuplo(
+    fixCifraClub(text.replace(INVISIVEIS, '').replace(/\r/g, '').split('\n').map(stripTags)).map(stripResidue),
+  );
   const sections: Section[] = [];
   let cur: Section = { name: '', lines: [] };
   let started = false;
@@ -427,8 +532,6 @@ export function importText(text: string): Section[] {
     cur = { name, lines: [] };
     started = true;
   };
-  const isLyric = (l: string | null) =>
-    l !== null && l.trim() !== '' && !isChordLine(l) && !isSectionLine(l) && !DIRECTIVE.test(l);
 
   for (let i = 0; i < raw.length; i++) {
     let line = raw[i];
