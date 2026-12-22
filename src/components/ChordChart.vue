@@ -53,7 +53,9 @@ const secoes = computed(() => (props.letra ? soLetra(props.song) : props.song.se
 <style scoped>
 .chart { font-family: var(--mono); overflow-x: auto; padding-bottom: 8px; }
 .ln { line-height: 1.25; }
-.ch { color: var(--chord); font-weight: 700; white-space: pre; font-size: .92em; line-height: 1.1; }
+/* mesmo tamanho da letra: o acorde é alinhado por colunas (espaços), e fonte
+   menor fazia ele escorregar p/ a esquerda ao longo da linha */
+.ch { color: var(--chord); font-weight: 700; white-space: pre; line-height: 1.1; }
 .ly { white-space: pre; }
 .sec {
   font-family: 'Geist', system-ui, sans-serif; font-size: .7em; font-weight: 800; letter-spacing: 1.2px;
