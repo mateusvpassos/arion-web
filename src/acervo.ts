@@ -3,7 +3,7 @@
 // usa CÓPIAS, que guardam de onde vieram (baseId/baseRev).
 import { reactive, computed, watch } from 'vue';
 import {
-  collection, doc, getDocs, getDocsFromCache, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc,
+  collection, doc, getCountFromServer, getDocs, getDocsFromCache, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc,
   updateDoc, where, writeBatch, type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -96,12 +96,14 @@ function ligar(email: string) {
 async function ouvirMusicas(g: number) {
   const col = collection(db!, 'acervo');
   const m: Record<string, Song> = {};
+  const vistos = new Set<string>(); // vivas e apagadas
   let desde = '';
   try {
     const cache = await getDocsFromCache(col);
     if (g !== geracao) return;
     for (const d of cache.docs) {
       const j = d.data();
+      vistos.add(d.id);
       if ((j.updatedAt ?? '') > desde) desde = j.updatedAt;
       if (j.apagada) continue;
       const s = songFromRaw(j as RawSong);
@@ -113,13 +115,29 @@ async function ouvirMusicas(g: number) {
   // margem de 2 dias: o updatedAt vem do relógio de cada aparelho
   const t = desde ? new Date(desde) : null;
   const corte = t && !isNaN(t.getTime()) ? new Date(t.getTime() - 2 * 864e5).toISOString() : '';
-  const q = corte ? query(col, where('updatedAt', '>', corte)) : col;
   if (g !== geracao) return;
-  subs.push(onSnapshot(q, (snap) => {
+  // O navegador descarta documentos antigos quando a cópia guardada enche: aí
+  // "guardado + o que mudou" não é o acervo todo e músicas antigas sumiam da
+  // lista. Confere a quantidade com o servidor (1 leitura) e, se falta, lê tudo.
+  let conferiu = !corte;
+  const conferir = async () => {
+    conferiu = true;
+    try {
+      const n = (await getCountFromServer(col)).data().count;
+      if (g !== geracao || n <= vistos.size) return;
+      parar();
+      parar = ouvir(false);
+    } catch { conferiu = false; /* sem internet: confere na próxima mudança */ }
+  };
+  const ouvir = (soMudou: boolean) => onSnapshot(
+    soMudou ? query(col, where('updatedAt', '>', corte)) : col,
+    // sem isto, "o servidor confirmou, nada mudou" não chega e nunca conferia
+    { includeMetadataChanges: true }, (snap) => {
     for (const ch of snap.docChanges()) {
       const j = ch.doc.data();
+      vistos.add(ch.doc.id);
       // na consulta "o que mudou", sair do filtro não é apagar
-      if (j.apagada || (ch.type === 'removed' && !corte)) { delete m[ch.doc.id]; continue; }
+      if (j.apagada || (ch.type === 'removed' && !soMudou)) { delete m[ch.doc.id]; continue; }
       if (ch.type === 'removed') continue;
       const s = songFromRaw(j as RawSong);
       m[s.id] = s;
@@ -128,7 +146,10 @@ async function ouvirMusicas(g: number) {
     acervo.musicas = { ...m };
     acervo.carregou = true;
     acervo.erro = null;
-  }, falhou));
+    if (!conferiu && !snap.metadata.fromCache) conferir();
+  }, falhou);
+  let parar = ouvir(!!corte);
+  subs.push(() => parar());
 }
 
 export const ligado = computed(() => !!eu.value && cloud.liberado === true);
