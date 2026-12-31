@@ -3,14 +3,14 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import Diagrama from '../components/Diagrama.vue';
 import { wordMusica, imagemMusica } from '../exportar';
 import { live, seguindo, conduzindo, publicarNav, publicarRolagem, ouvir } from '../live';
-import { executar } from '../avisos';
+import { avisarErro, executar } from '../avisos';
 import AppBar from '../components/AppBar.vue';
 import ChordChart from '../components/ChordChart.vue';
 import Permissoes from '../components/Permissoes.vue';
 import { abrir, trocar, prefs } from '../nav';
 import * as be from '../backend';
 import { ativa, setEditoresSong, nomeDe, eu, cloud } from '../cloud';
-import { acervo, obras, obraDe, rotulo, baseDe, temNovidade, atualizarDoAcervo, publicar, puxar, podeEditarA, nomeDe as nomeA } from '../acervo';
+import { acervo, temVersaoChamada, obras, obraDe, rotulo, baseDe, temNovidade, atualizarDoAcervo, publicar, puxar, podeEditarA, nomeDe as nomeA } from '../acervo';
 import DiffView from '../components/DiffView.vue';
 import Prompt from '../components/Prompt.vue';
 import { resumoMudancas } from '../core';
@@ -228,6 +228,7 @@ const diferente = computed(() => !!origem.value && !!song.value && resumoMudanca
 function publicarNova(nome: string) {
   nomeNova.value = false;
   if (!nome || !song.value || !origem.value) return;
+  if (temVersaoChamada(obraDe(origem.value), nome)) { avisarErro(`Já existe uma versão chamada “${nome}”. Escolha outro nome.`); return; }
   publicar(song.value, nome, obraDe(origem.value));
 }
 const sub = computed(() => {

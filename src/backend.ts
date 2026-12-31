@@ -72,8 +72,11 @@ export function excluirSetlist(id: string) {
 }
 
 export function duplicarSong(s: Song): Song {
+  // "(cópia)" já existe: "(cópia 2)", p/ não ficar duas com o mesmo nome
+  let title = `${s.title} (cópia)`;
+  for (let n = 2; songs.value.some((x) => x.title === title); n++) title = `${s.title} (cópia ${n})`;
   const c: Song = {
-    ...JSON.parse(JSON.stringify(s)), id: uid(), title: `${s.title} (cópia)`,
+    ...JSON.parse(JSON.stringify(s)), id: uid(), title,
     ...emptyMeta(), versao: 0, baseId: '', baseRev: 0, updatedAt: agora(),
   };
   salvarSong(c, { fazendo: 'Duplicando…', feito: `“${c.title}” foi criada` });

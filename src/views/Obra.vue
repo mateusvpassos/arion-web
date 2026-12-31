@@ -2,12 +2,13 @@
 // Uma música do acervo e suas versões (arranjos): ver, puxar p/ a biblioteca,
 // editar/sugerir, nova versão, histórico e permissões.
 import { ref, computed } from 'vue';
+import { avisarErro } from '../avisos';
 import AppBar from '../components/AppBar.vue';
 import ChordChart from '../components/ChordChart.vue';
 import Permissoes from '../components/Permissoes.vue';
 import Prompt from '../components/Prompt.vue';
 import { abrir, prefs } from '../nav';
-import { obras, rotulo, nomeDe, podeEditarA, puxar, novaVersao, setEditoresA } from '../acervo';
+import { obras, temVersaoChamada, rotulo, nomeDe, podeEditarA, puxar, novaVersao, setEditoresA } from '../acervo';
 import { ativa, cloud } from '../cloud';
 import * as be from '../backend';
 
@@ -22,6 +23,7 @@ const nova = ref(false);
 function criar(nome: string) {
   nova.value = false;
   if (!nome || !v.value) return;
+  if (temVersaoChamada(props.obra, nome)) { avisarErro(`Já existe uma versão chamada “${nome}”. Escolha outro nome.`); return; }
   const n = novaVersao(v.value, nome);
   sel.value = n.id;
   abrir({ nome: 'editar', id: n.id, acervo: true });

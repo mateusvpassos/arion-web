@@ -9,10 +9,11 @@ import Carregando from '../components/Carregando.vue';
 import AppBar from '../components/AppBar.vue';
 import ChordChart from '../components/ChordChart.vue';
 import Prompt from '../components/Prompt.vue';
-import { voltar, segurarSaida } from '../nav';
+import { voltar, trocar, segurarSaida } from '../nav';
 import * as be from '../backend';
 import { sugerir, nomeDe as nomeGrupo } from '../cloud';
-import { acervo, salvarA, sugerirA, podeEditarA, nomeDe as nomeAcervo, rotulo } from '../acervo';
+import { acervo, salvarA, sugerirA, podeEditarA, minhaRepetida, nomeDe as nomeAcervo, rotulo } from '../acervo';
+import { arrumarTom, mesmaMusica, validar, type Problemas } from '../validar';
 import { rascunho } from '../rascunho';
 import {
   cifraEmCima, importText, suggestKey, detectMeta, isChordSymbol, arrumarAcorde, campoHarmonico, copiarAcordes,
@@ -536,14 +537,47 @@ function montar(): Song {
   aplicarMeta(texto.value);
   x.sections = secoesDe(texto.value);
   acharTom(x.sections);
-  x.title = x.title.trim() || 'Sem título';
+  x.title = x.title.trim();
+  x.artist = x.artist.trim();
+  x.key = arrumarTom(x.key);
   return x;
+}
+
+// o que impede de salvar, ao lado de cada campo; some quando a pessoa corrige
+const problemas = ref<Problemas>({});
+const repetida = ref<Song | null>(null);
+watch(() => s.value && [s.value.title, s.value.key, s.value.capo, s.value.bpm], () => { problemas.value = {}; });
+watch(texto, () => { problemas.value = {}; });
+function podeSalvar(): boolean {
+  const x = montar();
+  const p = validar(x);
+  // montar() mexe nos campos; mostra depois que os watch acima rodarem
+  if (Object.keys(p).length) {
+    nextTick(() => {
+      problemas.value = p;
+      nextTick(() => document.querySelector('.erro-campo')?.scrollIntoView({ block: 'center' }));
+    });
+    return false;
+  }
+  // só quando o nome é novo: quem já tinha duas com o mesmo nome segue editando
+  if (!sugestao.value && (props.nova || !origem || !mesmaMusica(origem, x)) && !x.obra) {
+    repetida.value = minhaRepetida(x) ?? null;
+    if (repetida.value) return false;
+  }
+  return true;
+}
+function abrirRepetida() {
+  const id = repetida.value!.id;
+  repetida.value = null;
+  podeSair = true;
+  if (props.nova) rascunho.value = null;
+  trocar({ nome: 'musica', id });
 }
 
 // clique repetido em Salvar voltava várias telas e podia sair do site antes de gravar
 let salvou = false;
 function salvar() {
-  if (salvou) return;
+  if (salvou || !podeSalvar()) return;
   if (sugestao.value) { pedirNota.value = true; return; }
   if (!(props.acervo ? salvarA(montar()) : be.salvarSong(montar()))) {
     naoSalvou.value = true;
@@ -596,18 +630,22 @@ async function enviar(nota: string) {
         <button class="btn text" @click="lidoDeImagem = false">Ok</button>
       </div>
 
-      <input v-model="s.title" class="titulo" placeholder="Título da música" v-foco="!!props.nova" />
+      <input v-model="s.title" class="titulo" placeholder="Título da música" v-foco="!!props.nova" :aria-invalid="!!problemas.titulo" />
+      <p v-if="problemas.titulo" class="error erro-campo" role="alert">{{ problemas.titulo }}</p>
       <div class="linha">
         <input v-model="s.artist" placeholder="Artista" class="grow" />
-        <label class="mini">Tom<input v-model="s.key" /></label>
+        <label class="mini">Tom<input v-model="s.key" :aria-invalid="!!problemas.tom" @blur="s.key = arrumarTom(s.key)" /></label>
         <!-- 0 = sem capo / sem BPM: campo vazio em vez de "0" -->
-        <label class="mini">Capo<input :value="s.capo || ''" type="number" min="0" placeholder="—"
+        <label class="mini">Capo<input :value="s.capo || ''" type="number" min="0" max="12" :aria-invalid="!!problemas.capo" placeholder="—"
           @input="s.capo = Number(($event.target as HTMLInputElement).value) || 0" /></label>
-        <label class="mini">BPM<input :value="s.bpm || ''" type="number" min="0" placeholder="—"
+        <label class="mini">BPM<input :value="s.bpm || ''" type="number" min="20" max="300" :aria-invalid="!!problemas.bpm" placeholder="—"
           @input="s.bpm = Number(($event.target as HTMLInputElement).value) || 0" /></label>
         <button class="btn outlined tap" title="Toque no ritmo da música" @click="tapTempo">
           <span aria-hidden="true" class="ms">touch_app</span>Tap tempo</button>
       </div>
+      <template v-for="p in [problemas.tom, problemas.capo, problemas.bpm]" :key="p">
+        <p v-if="p" class="error erro-campo" role="alert">{{ p }}</p>
+      </template>
       <div class="chips tags">
         <button v-for="t in s.tags" :key="t" class="chip" @click="s.tags = s.tags.filter((x) => x !== t)">
           {{ t }}<span aria-hidden="true" class="ms">close</span>
@@ -617,6 +655,7 @@ async function enviar(nota: string) {
       <input v-model="s.notes" placeholder="Anotações (ex.: entra suave, repete 2x)" class="full" />
 
 
+      <p v-if="problemas.cifra" class="error erro-campo" role="alert">{{ problemas.cifra }}</p>
       <div class="modos">
         <button class="seg" :class="{ on: modo === 'acordes' }" @click="setModo('acordes')">
           <span aria-hidden="true" class="ms">piano</span>Letra e acordes</button>
@@ -714,6 +753,9 @@ async function enviar(nota: string) {
     </div>
     <Prompt v-if="descartar" titulo="Sair sem salvar?" texto="O que você mudou nesta cifra vai se perder."
       sem-campo ok="Sair sem salvar" cancelar="Continuar editando" @fechar="descartar = false" @ok="sairSemSalvar" />
+    <Prompt v-if="repetida" titulo="Você já tem esta música" sem-campo ok="Abrir a que já existe" cancelar="Voltar"
+      :texto="`“${repetida.title}”${repetida.artist ? ` (${repetida.artist})` : ''} já está nas suas músicas, então não salvei outra igual. Se for outra música, mude o título ou preencha o artista. Se abrir a que já existe, o que está nesta tela se perde.`"
+      @fechar="repetida = null" @ok="abrirRepetida" />
     <Prompt v-if="pedirNota" titulo="Enviar sugestão" dica="Recado p/ o dono (opcional) — ex.: acorde errado no refrão"
       ok="Enviar" @fechar="pedirNota = false" @ok="enviar" />
     <!-- copiar acordes: de qual parte -->
@@ -771,6 +813,8 @@ async function enviar(nota: string) {
 .titulo { font-size: 20px; font-weight: 700; }
 .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .grow { flex: 1; min-width: 200px; }
+.erro-campo { margin: 0; font-size: 13.5px; }
+input[aria-invalid='true'] { border-color: var(--danger); }
 .mini { display: flex; flex-direction: column; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); gap: 4px; }
 .mini input { width: 84px; text-align: center; padding: 8px; }
 .tap { padding: 9px 14px; }
