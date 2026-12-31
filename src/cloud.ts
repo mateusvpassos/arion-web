@@ -508,9 +508,10 @@ export async function setEditoresSetlist(sl: Setlist, emails: string[]) {
 
 // ---------------- gravar ----------------
 
-/** Grava a música + um retrato no histórico, no mesmo lote. */
-export function putSong(s: Song, acao?: string) {
-  if (!ativa.value || !podeEditarSong(s)) return;
+/** Grava a música + um retrato no histórico, no mesmo lote.
+ *  false = não gravou (sem biblioteca aberta ou sem permissão). */
+export function putSong(s: Song, acao?: string): boolean {
+  if (!ativa.value || !podeEditarSong(s)) return false;
   const nova = !naNuvem.songs.has(s.id);
   const antes = ultima.get(s.id);
   const out: Song = {
@@ -532,6 +533,7 @@ export function putSong(s: Song, acao?: string) {
   });
   naNuvem.songs.add(s.id);
   b.commit().catch(falhou);
+  return true;
 }
 
 export function deleteSong(id: string) {

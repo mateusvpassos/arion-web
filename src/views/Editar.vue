@@ -37,6 +37,7 @@ const sugestao = computed(() => !props.nova && !!origem &&
   !(props.acervo ? podeEditarA(origem) : be.podeEditarSong(origem)));
 const pedirNota = ref(false);
 const enviado = ref(false);
+const naoSalvou = ref(false);
 const aviso = ref('');
 const avisar = (t: string) => { aviso.value = t; setTimeout(() => (aviso.value = ''), 2500); };
 
@@ -321,10 +322,16 @@ function montar(): Song {
   return x;
 }
 
+// clique repetido em Salvar voltava várias telas e podia sair do site antes de gravar
+let salvou = false;
 function salvar() {
+  if (salvou) return;
   if (sugestao.value) { pedirNota.value = true; return; }
-  if (props.acervo) salvarA(montar());
-  else be.salvarSong(montar());
+  if (!(props.acervo ? salvarA(montar()) : be.salvarSong(montar()))) {
+    naoSalvou.value = true;
+    return;
+  }
+  salvou = true;
   if (props.nova) rascunho.value = null;
   voltar();
 }
@@ -359,6 +366,8 @@ function enviar(nota: string) {
         {{ origem!.donoNome || nomeDe(origem!.dono) }} aceita ou não.
       </div>
       <div v-if="enviado" class="banner ok">Sugestão enviada — {{ origem!.donoNome || nomeDe(origem!.dono) }} decide se aceita.</div>
+      <p v-if="naoSalvou" class="error">Não salvou: a sua biblioteca não está conectada. Não feche esta tela;
+        espere um pouco e toque em Salvar de novo.</p>
       <p v-if="aviso" class="okt">{{ aviso }}</p>
       <div v-if="lendoImagem !== null" class="banner">
         Lendo a imagem… {{ Math.round(lendoImagem * 100) }}% (na primeira vez baixa o leitor, demora um pouco mais)

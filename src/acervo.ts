@@ -209,8 +209,19 @@ export function novaVersao(base: Song, nomeVersao: string): Song {
   }, `criou a versão "${nomeVersao}" a partir de "${rotulo(base)}"`)!;
 }
 
+// só quem nunca foi publicada: com baseId que ainda não apareceu aqui, foi
+// OUTRA aba (ou o app) que acabou de publicar. Publicar de novo trocava o
+// baseId, a outra aba fazia o mesmo, e a música se multiplicava no acervo.
 export const naoPublicadas = computed(() => be.songs.value.filter((s) =>
-  (!s.baseId || !acervo.musicas[s.baseId]) && (!s.dono || s.dono === eu.value)));
+  !s.baseId && (!s.dono || s.dono === eu.value)));
+
+/** Publica com o MESMO id da música, p/ duas abas gravarem o mesmo documento;
+ *  se ele já está no acervo, só liga a cópia a ele. */
+function publicarSozinha(s: Song) {
+  const ja = acervo.musicas[s.id];
+  if (ja) be.salvarCampos(s, { baseId: ja.id, baseRev: ja.versao });
+  else publicar(s);
+}
 
 // minhas músicas vão sozinhas p/ o acervo (como no app), quando acervo e
 // grupo já carregaram — antes disso tudo pareceria "não publicado"
@@ -218,7 +229,7 @@ let publicando = false;
 watch(() => [acervo.carregou, cloud.carregou, naoPublicadas.value.length] as const, ([a, c, n]) => {
   if (publicando || !a || !c || !n) return;
   publicando = true;
-  try { for (const s of [...naoPublicadas.value]) publicar(s); } finally { publicando = false; }
+  try { for (const s of [...naoPublicadas.value]) publicarSozinha(s); } finally { publicando = false; }
 });
 
 // ---------------- biblioteca <-> acervo ----------------

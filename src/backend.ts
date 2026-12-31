@@ -31,8 +31,9 @@ export function rascunhoSong(): Song {
   };
 }
 
-export function salvarSong(s: Song) {
-  nuvem.putSong(s);
+/** false = não gravou (quem chama avisa e não joga a edição fora). */
+export function salvarSong(s: Song): boolean {
+  return nuvem.putSong(s);
 }
 
 /** Muda campos de ligação (baseId/baseRev) sem contar como edição. */
