@@ -43,9 +43,24 @@ export function salvarCampos(s: Song, campos: Partial<Song>) {
   nuvem.setCampos(s, campos);
 }
 
+/** Põe a música de volta no repertório, no lugar em que estava. */
+export function voltarNaLista(lista: string, song: string, pos: number, tom?: number, msg: Msg = null) {
+  const sl = setlistById(lista);
+  if (!sl || sl.songIds.includes(song)) return;
+  const songIds = [...sl.songIds];
+  songIds.splice(pos, 0, song);
+  nuvem.putSetlist({ ...sl, songIds, transpose: tom ? { ...sl.transpose, [song]: tom } : sl.transpose }, msg);
+}
+
 export function excluirSong(id: string) {
   const t = songById(id)?.title ?? 'Música';
-  emLote({ fazendo: `Excluindo “${t}”…`, feito: `“${t}” foi excluída` }, () => {
+  const listas = cloud.setlists.filter((sl) => sl.songIds.includes(id) && nuvem.podeEditarSetlist(sl))
+    .map((sl) => ({ id: sl.id, pos: sl.songIds.indexOf(id) }));
+  const desfazer = () => emLote({ fazendo: `Trazendo “${t}” de volta…`, feito: `“${t}” está de volta` }, () => {
+    nuvem.restaurarSong(id);
+    for (const l of listas) voltarNaLista(l.id, id, l.pos);
+  });
+  emLote({ fazendo: `Excluindo “${t}”…`, feito: `“${t}” foi excluída`, desfazer }, () => {
     nuvem.deleteSong(id);
     // tira dos meus repertórios também
     for (const sl of cloud.setlists)
@@ -68,7 +83,11 @@ export function novoSetlist(name: string, date: string | null): Setlist {
 }
 
 export function excluirSetlist(id: string) {
-  nuvem.deleteSetlist(id);
+  const nome = setlistById(id)?.name ?? 'Repertório';
+  nuvem.deleteSetlist(id, {
+    fazendo: `Excluindo “${nome}”…`, feito: `“${nome}” foi excluído`,
+    desfazer: () => nuvem.restaurarSetlist(id, nome),
+  });
 }
 
 export function duplicarSong(s: Song): Song {

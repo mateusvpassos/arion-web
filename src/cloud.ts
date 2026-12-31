@@ -15,7 +15,7 @@ import type { Song, Setlist, RawSong, RawSetlist } from './types';
 import { songFromRaw, songToRaw, setlistFromRaw, setlistToRaw } from './types';
 import { podeEditar as pode, resumoMudancas } from './core';
 import { uid } from './chordEngine';
-import { acompanhar, emLote, textoErro, type Msg, type Resultado } from './avisos';
+import { acompanhar, emLote, semDesfazer, textoErro, type Msg, type Resultado } from './avisos';
 
 export interface Grupo {
   id: string; nome: string; dono: string; membros: string[];
@@ -320,7 +320,11 @@ export function apagarGrupo(g: Grupo) {
     const minha = cloud.grupos.find(ehMinha);
     if (minha) escolherGrupo(minha);
   }
-  acompanhar(updateDoc(refDe(g), { apagado: true }), { fazendo: 'Apagando o grupo…', feito: `Grupo “${g.nome}” apagado` });
+  acompanhar(updateDoc(refDe(g), { apagado: true }), {
+    fazendo: 'Apagando o grupo…', feito: `Grupo “${g.nome}” apagado`,
+    desfazer: () => acompanhar(updateDoc(refDe(g), { apagado: false }),
+      { fazendo: 'Trazendo de volta…', feito: `Grupo “${g.nome}” está de volta` }),
+  });
 }
 
 export async function convidar(email: string, g: Grupo | null = cloud.grupo): Promise<Resultado | undefined> {
@@ -403,7 +407,11 @@ export function tirarDoGrupo(g: Grupo, s: Song) {
   acompanhar(updateDoc(doc(colDe(g, 'musicas'), s.id), {
     apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user.nome,
     updatedAt: new Date().toISOString(),
-  }), { fazendo: 'Tirando do grupo…', feito: `“${s.title}” saiu do grupo` });
+  }), {
+    fazendo: 'Tirando do grupo…', feito: `“${s.title}” saiu do grupo`,
+    desfazer: () => acompanhar(updateDoc(doc(colDe(g, 'musicas'), s.id), viva()),
+      { fazendo: 'Trazendo de volta…', feito: `“${s.title}” voltou para o grupo` }),
+  });
 }
 
 /** Só campos de ligação (de qual versão do acervo veio), sem revisão nova. */
@@ -490,6 +498,7 @@ function abrirGrupo(g: Grupo, retentativa = false) {
 }
 
 function pararGrupo() {
+  semDesfazer();
   subs.forEach((u) => u());
   subs = [];
   cloud.grupo = null;
@@ -575,11 +584,21 @@ export function putSetlist(sl: Setlist, msg: Msg = null) {
   acompanhar(setDoc(doc(col('repertorios'), sl.id), { ...setlistToRaw(out), apagada: false }), msg);
 }
 
-export function deleteSetlist(id: string) {
+const viva = () => ({ apagada: false, updatedAt: new Date().toISOString() });
+/** Desfaz o excluir (o documento continua na nuvem, só marcado). */
+export function restaurarSong(id: string) {
+  acompanhar(updateDoc(doc(col('musicas'), id), viva()), { calado: 'Trazer a música de volta' });
+}
+export function restaurarSetlist(id: string, nome: string) {
+  acompanhar(updateDoc(doc(col('repertorios'), id), viva()),
+    { fazendo: 'Trazendo de volta…', feito: `“${nome}” está de volta` });
+}
+
+export function deleteSetlist(id: string, msg: Msg) {
   acompanhar(updateDoc(doc(col('repertorios'), id), {
     apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user!.nome,
     updatedAt: new Date().toISOString(),
-  }), { fazendo: 'Excluindo…', feito: 'Repertório excluído' });
+  }), msg);
 }
 
 /** Migração: manda p/ o grupo o que ainda não está nele (quem manda vira o dono). */

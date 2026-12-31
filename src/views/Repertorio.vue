@@ -49,9 +49,14 @@ function soltar(j: number) {
   salvar({ songIds: [...ids, ...sl.value!.songIds.filter((x) => !ids.includes(x))] });
 }
 
-function tirar(id: string) {
+function tirar(id: string, avisa = true) {
+  const lista = props.id, pos = sl.value!.songIds.indexOf(id), tom = sl.value!.transpose[id];
+  const nome = be.songById(id)?.title ?? 'Música';
   const t = { ...sl.value!.transpose }; delete t[id];
-  salvar({ songIds: sl.value!.songIds.filter((x) => x !== id), transpose: t });
+  salvar({ songIds: sl.value!.songIds.filter((x) => x !== id), transpose: t }, avisa ? {
+    fazendo: 'Tirando…', feito: `“${nome}” saiu do repertório`,
+    desfazer: () => be.voltarNaLista(lista, id, pos, tom, { fazendo: 'Pondo de volta…', feito: `“${nome}” voltou para o repertório` }),
+  } : null);
 }
 
 // ---- adicionar músicas: filtro por tag; primeiro as que faz mais tempo que não toca ----
@@ -79,7 +84,7 @@ const achadas = computed(() => {
 function marcar(s: Song) {
   if (!daBiblioteca(s)) s = puxar(s);
   const r = sl.value!;
-  if (r.songIds.includes(s.id)) { tirar(s.id); return; }
+  if (r.songIds.includes(s.id)) { tirar(s.id, false); return; } // aqui a própria caixinha desfaz
   salvar({ songIds: [...r.songIds, s.id] });
 }
 

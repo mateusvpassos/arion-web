@@ -11,6 +11,7 @@ const ICONE: Record<TipoAviso, string> = {
       <div v-for="a in avisos" :key="a.id" class="av" :class="a.tipo" :role="a.tipo === 'erro' ? 'alert' : 'status'">
         <span aria-hidden="true" class="ms" :class="{ gira: a.tipo === 'andando' }">{{ ICONE[a.tipo] }}</span>
         <span class="txt">{{ a.texto }}</span>
+        <button v-if="a.desfazer" class="btn text desf" @click="a.desfazer()">Desfazer</button>
         <button v-if="a.tipo === 'erro' || a.tipo === 'espera'" class="icon-btn x" title="Fechar" aria-label="Fechar aviso" @click="fechar(a.id)">
           <span aria-hidden="true" class="ms">close</span></button>
       </div>
@@ -37,6 +38,7 @@ const ICONE: Record<TipoAviso, string> = {
 .av.espera > .ms { color: var(--warn); }
 .av.erro { border-color: var(--danger); }
 .av.erro > .ms { color: var(--danger); }
+.desf { flex: none; height: 32px; margin-right: -8px; font-weight: 650; }
 .x { width: 32px; height: 32px; margin-right: -8px; }
 .av-enter-active, .av-leave-active { transition: opacity .15s, transform .15s; }
 .av-enter-from, .av-leave-to { opacity: 0; transform: translateY(-8px); }

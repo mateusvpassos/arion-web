@@ -4,10 +4,10 @@
 import { reactive } from 'vue';
 
 export type TipoAviso = 'andando' | 'ok' | 'espera' | 'erro';
-export interface Aviso { id: number; tipo: TipoAviso; texto: string }
+export interface Aviso { id: number; tipo: TipoAviso; texto: string; desfazer?: () => void }
 /** O que mostrar enquanto grava e depois. calado = só avisa se falhar, dizendo
- *  o que era; null = calado, sem dizer. */
-export type Msg = { fazendo: string; feito: string } | { calado: string } | null;
+ *  o que era; null = calado, sem dizer. desfazer = botão no aviso. */
+export type Msg = { fazendo: string; feito: string; desfazer?: () => void } | { calado: string } | null;
 export type Resultado = 'ok' | 'guardado' | 'falhou';
 
 export const avisos = reactive<Aviso[]>([]);
@@ -25,6 +25,9 @@ export function fechar(id: number) {
   if (i >= 0) avisos.splice(i, 1);
 }
 
+/** Trocou de grupo: desfazer mexeria no grupo errado. */
+export function semDesfazer() { for (const a of avisos) a.desfazer = undefined; }
+
 function mostrar(tipo: TipoAviso, texto: string, id = ++seq): number {
   clearTimeout(relogios.get(id));
   const a = avisos.find((x) => x.id === id);
@@ -36,7 +39,7 @@ function mostrar(tipo: TipoAviso, texto: string, id = ++seq): number {
     fechar(velho.id);
   }
   // erro fica até a pessoa fechar; o que está andando, até acabar
-  if (tipo === 'ok') relogios.set(id, window.setTimeout(() => fechar(id), 3500));
+  if (tipo === 'ok') relogios.set(id, window.setTimeout(() => fechar(id), a?.desfazer ? 8000 : 3500));
   if (tipo === 'espera') relogios.set(id, window.setTimeout(() => fechar(id), 12000));
   return id;
 }
@@ -68,9 +71,14 @@ export function acompanhar(p: Promise<unknown>, m: Msg): Promise<Resultado> {
   const msg = m && 'fazendo' in m ? m : null;
   const oque = msg ? msg.fazendo.replace(/…$/, '') : m && 'calado' in m ? m.calado : '';
   const id = msg ? mostrar('andando', msg.fazendo) : ++seq;
+  let desfeito = false;
+  if (msg?.desfazer) {
+    const f = msg.desfazer;
+    avisos.find((a) => a.id === id)!.desfazer = () => { desfeito = true; fechar(id); f(); };
+  }
   return new Promise((pronto) => {
     const demora = setTimeout(() => {
-      if (msg) {
+      if (msg && !desfeito) {
         mostrar('espera', 'A nuvem ainda não respondeu. A mudança está guardada neste navegador e vai sozinha '
           + 'quando a conexão voltar.', id);
       }
@@ -78,7 +86,7 @@ export function acompanhar(p: Promise<unknown>, m: Msg): Promise<Resultado> {
     }, rede.fora ? 600 : DEMORA);
     p.then(() => {
       clearTimeout(demora);
-      if (msg) mostrar('ok', msg.feito, id);
+      if (msg && !desfeito) mostrar('ok', msg.feito, id);
       pronto('ok');
     }, (e) => {
       clearTimeout(demora);
