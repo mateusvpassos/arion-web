@@ -11,6 +11,7 @@ import { cloud, ativa, pedirExclusao } from '../cloud';
 import { songToRaw, setlistToRaw, songFromRaw, setlistFromRaw } from '../types';
 import type { RawData } from '../types';
 import { APK, APK_32 } from '../core';
+import { acervo, acharRepetidas, apagarRepetidas, type Repetida } from '../acervo';
 
 const NOMES: Record<string, string> = {
   PageDown: 'Page Down', PageUp: 'Page Up', ArrowDown: 'Seta ↓', ArrowUp: 'Seta ↑',
@@ -87,6 +88,28 @@ async function importar(e: Event) {
   }
   (e.target as HTMLInputElement).value = '';
 }
+
+// ---- músicas repetidas no acervo ----
+const repetidas = ref<Repetida[] | null>(null);
+const vendoRep = ref(false);
+const avisoRep = ref('');
+async function procurarRepetidas() {
+  vendoRep.value = true;
+  avisoRep.value = '';
+  try { repetidas.value = await acharRepetidas(); }
+  catch (e) { avisoRep.value = `Não deu p/ procurar: ${(e as Error).message}`; }
+  finally { vendoRep.value = false; }
+}
+async function limparRepetidas() {
+  const l = repetidas.value!;
+  vendoRep.value = true;
+  try {
+    await apagarRepetidas(l);
+    repetidas.value = null;
+    avisoRep.value = `${l.reduce((n, r) => n + r.saem.length, 0)} cópia(s) apagada(s)`;
+  } catch (e) { avisoRep.value = `Não deu p/ apagar: ${(e as Error).message}`; }
+  finally { vendoRep.value = false; }
+}
 </script>
 
 <template>
@@ -155,6 +178,19 @@ async function importar(e: Event) {
         <button class="btn text" @click="abrir({ nome: 'atividade' })">Ver histórico</button>
       </section>
 
+      <section v-if="ativa" class="card">
+        <h3 class="section-title"><span aria-hidden="true" class="ms">content_copy</span>Músicas repetidas</h3>
+        <p class="faint">Procura no acervo músicas suas que são idênticas. Uma de cada sempre fica.</p>
+        <ul v-if="repetidas?.length">
+          <li v-for="r in repetidas" :key="r.fica.id"><b>{{ r.fica.title }}</b>
+            {{ r.fica.artist }}: {{ r.saem.length }} cópia(s) a apagar, 1 fica</li>
+        </ul>
+        <p v-else-if="repetidas">Nenhuma repetida.</p>
+        <p v-if="avisoRep">{{ avisoRep }}</p>
+        <button v-if="repetidas?.length" class="btn danger" :disabled="vendoRep" @click="limparRepetidas">Apagar as cópias</button>
+        <button v-else class="btn tonal" :disabled="vendoRep || !acervo.carregou" @click="procurarRepetidas">
+          {{ vendoRep ? 'Procurando…' : 'Procurar repetidas' }}</button>
+      </section>
       <section class="card">
         <h3 class="section-title"><span aria-hidden="true" class="ms">android</span>App para Android</h3>
         <p class="faint dica">Baixe e abra o arquivo no celular ou tablet. Na primeira vez o Android pede p/ permitir

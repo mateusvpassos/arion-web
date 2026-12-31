@@ -315,3 +315,50 @@ export function setEditoresA(s: Song, emails: string[]) {
   if (!souDonoA(s)) return;
   updateDoc(doc(db!, 'acervo', s.id), { editores: emails }).catch(falhou);
 }
+
+// ---------------- repetidas ----------------
+
+export interface Repetida { fica: Song; saem: Song[] }
+
+// tudo que o músico vê tem de ser igual p/ contar como repetida
+const conteudo = (s: Song) => JSON.stringify([s.title, s.artist, s.key, s.capo, s.bpm, s.notes, s.tags,
+  s.tempos, s.momentos, s.nomeVersao, s.editores, songToRaw(s).sections]);
+
+/** Músicas MINHAS no acervo, idênticas e nunca editadas depois de publicadas.
+ *  Fica a que alguma cópia minha (em qualquer grupo) usa; na dúvida, a mais
+ *  antiga. Quem está em uso ou tem outra versão ligada nunca sai. */
+export async function acharRepetidas(): Promise<Repetida[]> {
+  if (!db || !eu.value) return [];
+  const usadas = new Set(be.songs.value.map((s) => s.baseId));
+  for (const g of cloud.grupos) {
+    const q = await getDocs(collection(db, 'grupos', g.id, 'musicas'));
+    for (const d of q.docs) if (!d.data().apagada) usadas.add(d.data().baseId ?? '');
+  }
+  const todas = Object.values(acervo.musicas);
+  const temVersao = new Set(todas.map((s) => s.obra).filter(Boolean));
+  const m = new Map<string, Song[]>();
+  for (const s of todas) {
+    if (s.dono !== eu.value || s.obra) continue;
+    const k = conteudo(s);
+    m.set(k, [...(m.get(k) ?? []), s]);
+  }
+  const presa = (s: Song) => usadas.has(s.id) || temVersao.has(s.id);
+  return [...m.values()].filter((l) => l.length > 1).map((l) => {
+    l.sort((a, b) => Number(presa(b)) - Number(presa(a)) || a.updatedAt.localeCompare(b.updatedAt));
+    return { fica: l[0], saem: l.slice(1).filter((s) => !presa(s) && s.versao <= 1) };
+  }).filter((r) => r.saem.length);
+}
+
+/** Marca como apagada (o documento continua na nuvem, dá p/ recuperar). */
+export async function apagarRepetidas(l: Repetida[]) {
+  if (!db || !cloud.user) return;
+  const ids = l.flatMap((r) => r.saem.map((s) => s.id));
+  for (let i = 0; i < ids.length; i += 400) {
+    const b = writeBatch(db);
+    for (const id of ids.slice(i, i + 400))
+      b.update(doc(db, 'acervo', id), {
+        apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user.nome, updatedAt: new Date().toISOString(),
+      });
+    await b.commit();
+  }
+}
