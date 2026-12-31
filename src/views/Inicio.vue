@@ -3,22 +3,25 @@
 import { ref, computed, watch } from 'vue';
 import AppBar from '../components/AppBar.vue';
 import Prompt from '../components/Prompt.vue';
-import { abrir, prefs } from '../nav';
+import { abrir, irPara, prefs } from '../nav';
 import * as be from '../backend';
 import {
-  cloud, ativa, eu, nomeDe, paraDecidir, disponivel, entrar, nomeDoGrupo, totalPendentesOutros,
+  cloud, ativa, eu, nomeDe, disponivel, entrar, nomeDoGrupo,
 } from '../cloud';
 import Botao from '../components/Botao.vue';
 import Carregando from '../components/Carregando.vue';
 import AcessoPendente from '../components/AcessoPendente.vue';
 import {
-  acervo, paraDecidirA, obras, obraDe, rotulo, nomeDe as nomeA, copiaDaObra, puxar, religar, podeEditarA,
+  acervo, obras, obraDe, rotulo, nomeDe as nomeA, copiaDaObra, puxar, religar, podeEditarA,
 } from '../acervo';
-import { searchSongs, fold, fmtData, APK } from '../core';
+import { searchSongs, fold, APK } from '../core';
 import { usoMusicas, quando } from '../liturgia';
 import type { Song, Setlist } from '../types';
 import { emulador } from '../firebase';
-import { live } from '../live';
+import { tonsDoRep } from '../tons';
+import Tom from '../components/Tom.vue';
+import FitaTons from '../components/FitaTons.vue';
+import Demonstracao from '../components/Demonstracao.vue';
 // música nova só entra na lista ao salvar (o editor pega daqui)
 import { rascunho } from '../rascunho';
 
@@ -62,16 +65,41 @@ const reps = computed(() => {
 });
 
 function meta(v: Song): string {
-  const c = copiaDaObra(obraDe(v));
-  const u = c ? uso.value[c.id] : undefined;
   const n = obras.value[obraDe(v)]?.length ?? 1;
   return [
     v.artist,
     v.dono && v.dono !== eu.value ? `de ${nomeA(v.dono)}` : '',
     n > 1 ? `${n} versões` : '',
-    u ? `tocada ${quando(u.ultima)} (${u.vezes}x)` : '',
   ].filter(Boolean).join('  •  ');
 }
+function tocada(v: Song): string {
+  const c = copiaDaObra(obraDe(v));
+  const u = c ? uso.value[c.id] : undefined;
+  return u ? `tocada ${quando(u.ultima)} (${u.vezes}x)` : '';
+}
+/** O que no computador tem coluna própria e no celular vai na mesma linha. */
+const extra = (v: Song) => [v.tags.slice(0, 3).join(', '), tocada(v)].filter(Boolean).join('  •  ');
+
+// ---- repertórios: o de hoje (ou o próximo) em destaque ----
+const proximo = computed(() => {
+  if (busca.value.trim()) return undefined;
+  const hoje = isoDia(new Date());
+  return reps.value.filter((s) => s.date && s.date.slice(0, 10) >= hoje)
+    .reduce<Setlist | undefined>((a, b) => (!a || b.date! < a.date! ? b : a), undefined);
+});
+const demais = computed(() => reps.value.filter((s) => s !== proximo.value));
+const primeira = computed(() => proximo.value?.songIds.find((id) => be.songById(id)));
+const dataDe = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
+const mesDe = (iso: string) => dataDe(iso).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+function diaDe(iso: string): string {
+  const d = dataDe(iso), dias = Math.round((d.getTime() - dataDe(isoDia(new Date())).getTime()) / 864e5);
+  if (dias === 0) return 'Hoje';
+  if (dias === 1) return 'Amanhã';
+  const t = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return t[0].toUpperCase() + t.slice(1);
+}
+const novo = computed(() => (prefs.aba === 'songs' ? 'Nova música' : 'Novo repertório'));
+const criar = () => (prefs.aba === 'songs' ? novaMusica() : (novoRep.value = true));
 
 function novaMusica() {
   const d = be.rascunhoSong();
@@ -98,67 +126,41 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
 
 <template>
   <div @click="fecharMenu">
-    <AppBar titulo="Arion" sem-voltar>
-      <template #logo><img src="/icon.png" class="logo" alt="" /></template>
+    <AppBar :titulo="!be.pronto.value ? 'Arion' : prefs.aba === 'songs' ? 'Acervo' : 'Repertórios'" sem-voltar>
+      <template #logo><img src="/icon.png" class="logo" :class="{ 'so-cel': be.pronto.value }" alt="" /></template>
       <!-- grupo em uso; clicar abre a lista de grupos -->
       <template v-if="cloud.grupo" #sub>
-        <button class="grupo-em-uso" @click="abrir({ nome: 'grupo' })">{{ nomeDoGrupo(cloud.grupo) }} ▾</button>
+        <button class="grupo-em-uso" @click="irPara({ nome: 'grupo' })">{{ nomeDoGrupo(cloud.grupo) }} ▾</button>
       </template>
-      <button v-if="ativa" class="icon-btn" title="Minhas músicas" aria-label="Minhas músicas" @click="abrir({ nome: 'minhas' })">
-        <span aria-hidden="true" class="ms">library_music</span>
-      </button>
-      <button v-if="cloud.user" class="icon-btn" title="Sugestões" aria-label="Sugestões" @click="abrir({ nome: 'sugestoes' })">
-        <span aria-hidden="true" class="ms">inbox</span>
-        <span v-if="paraDecidir.length + paraDecidirA.length + totalPendentesOutros" class="dot">{{ paraDecidir.length + paraDecidirA.length + totalPendentesOutros }}</span>
-      </button>
-      <button v-if="ativa" class="icon-btn largo" title="Atividade recente" aria-label="Atividade recente" @click="abrir({ nome: 'atividade' })">
-        <span aria-hidden="true" class="ms">history</span>
-      </button>
-      <button v-if="disponivel" class="icon-btn largo" title="Grupos" aria-label="Grupos" @click="abrir({ nome: 'grupo' })">
-        <span aria-hidden="true" class="ms">{{ ativa ? 'group' : 'cloud_off' }}</span>
-        <!-- dono do app: pedidos de acesso esperando -->
-        <span v-if="cloud.pedidos.length" class="dot">{{ cloud.pedidos.length }}</span>
-      </button>
-      <button class="icon-btn" :class="{ on: live.ativo }" title="Ao vivo" aria-label="Ao vivo" @click="abrir({ nome: 'aovivo' })">
-        <span aria-hidden="true" class="ms">cell_tower</span>
-      </button>
-      <button class="icon-btn largo" title="Configurações" aria-label="Configurações" @click="abrir({ nome: 'config' })">
-        <span aria-hidden="true" class="ms">settings</span>
-      </button>
-      <!-- celular: o que não cabe na barra vai p/ o menu (senão some o nome do grupo) -->
-      <div class="menu-wrap estreito" @click.stop>
-        <button class="icon-btn" title="Mais" aria-label="Mais" @click="menu = menu === 'barra' ? null : 'barra'">
-          <span aria-hidden="true" class="ms">more_vert</span>
-        </button>
-        <div v-if="menu === 'barra'" class="menu">
-          <button v-if="ativa" @click="abrir({ nome: 'atividade' }); fecharMenu()">
-            <span aria-hidden="true" class="ms">history</span>Atividade recente</button>
-          <button v-if="disponivel" @click="abrir({ nome: 'grupo' }); fecharMenu()">
-            <span aria-hidden="true" class="ms">group</span>Grupos</button>
-          <button @click="abrir({ nome: 'config' }); fecharMenu()">
-            <span aria-hidden="true" class="ms">settings</span>Configurações</button>
-        </div>
-      </div>
+      <!-- já dentro, a navegação fica em Navegacao.vue -->
+      <template v-if="!be.pronto.value">
+        <button class="icon-btn" title="Ao vivo" aria-label="Ao vivo" @click="abrir({ nome: 'aovivo' })">
+          <span aria-hidden="true" class="ms">cell_tower</span></button>
+        <button class="icon-btn" title="Configurações" aria-label="Configurações" @click="abrir({ nome: 'config' })">
+          <span aria-hidden="true" class="ms">settings</span></button>
+      </template>
     </AppBar>
 
     <p v-if="cloud.erro" class="error wrap">⚠ {{ cloud.erro }}</p>
 
-    <div v-if="!be.pronto.value" class="wrap"><div class="entrar card">
-      <template v-if="!cloud.user">
-        <h2 class="section-title"><span aria-hidden="true" class="ms">login</span>Entrar</h2>
-        <p>O Arion guarda cifras e monta repertórios para tocar ao vivo, sozinho ou com o seu grupo.
-          Entre com a sua conta Google para ver as suas músicas.</p>
+    <div v-if="!be.pronto.value && !cloud.user" class="porta">
+      <div>
+        <h1>Cifras e repertórios para tocar junto</h1>
+        <p class="muted">Guarde as cifras do seu grupo, monte a lista do dia e mude o tom de cada música com um toque.</p>
         <div class="acoes-entrar">
-          <Botao icone="account_circle" :acao="() => disponivel && (emulador ? abrir({ nome: 'grupo' }) : entrar())">Entrar com Google</Botao>
+          <Botao icone="account_circle" class="tocar" :acao="() => disponivel && (emulador ? abrir({ nome: 'grupo' }) : entrar())">Entrar com Google</Botao>
+          <a class="btn tonal baixar-apk" :href="APK">
+            <span aria-hidden="true" class="ms">android</span>Baixar o app para Android</a>
         </div>
         <p class="faint aceite">
           Ao entrar você aceita os <a href="termos.html" target="_blank">termos de uso</a> e a
           <a href="privacidade.html" target="_blank">política de privacidade</a>.
         </p>
-        <a class="btn tonal baixar-apk" :href="APK">
-          <span aria-hidden="true" class="ms">android</span>Baixar o app para Android</a>
-      </template>
-      <template v-else-if="cloud.liberado === false">
+      </div>
+      <Demonstracao />
+    </div>
+    <div v-else-if="!be.pronto.value" class="wrap"><div class="entrar card">
+      <template v-if="cloud.liberado === false">
         <h2 class="section-title"><span aria-hidden="true" class="ms">lock_clock</span>Acesso ainda não liberado</h2>
         <AcessoPendente />
       </template>
@@ -166,14 +168,14 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
     </div></div>
 
     <template v-else>
-      <nav class="tabs no-print">
-        <button :class="{ on: prefs.aba === 'songs' }" @click="prefs.aba = 'songs'">Acervo</button>
-        <button :class="{ on: prefs.aba === 'setlists' }" @click="prefs.aba = 'setlists'">Repertórios</button>
-      </nav>
       <div class="wrap">
-        <div class="busca">
-          <span aria-hidden="true" class="ms">search</span>
-          <input v-model="busca" :placeholder="prefs.aba === 'songs' ? 'Buscar no acervo (nome, artista ou trecho da letra)...' : 'Buscar repertório...'" />
+        <div class="ferramentas">
+          <label class="busca">
+            <span aria-hidden="true" class="ms">search</span>
+            <input v-model="busca" type="search" :aria-label="prefs.aba === 'songs' ? 'Buscar no acervo' : 'Buscar repertório'"
+              :placeholder="prefs.aba === 'songs' ? 'Nome, artista ou trecho da letra' : 'Buscar repertório'" />
+          </label>
+          <button v-if="!vazia" class="btn so-pc" @click="criar"><span aria-hidden="true" class="ms">add</span>{{ novo }}</button>
         </div>
 
         <template v-if="prefs.aba === 'songs'">
@@ -181,16 +183,17 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
             <button class="btn text" @click="religar">Tentar de novo</button></p>
           <ul class="list">
             <li v-for="h in hits" :key="h.song.id" v-clicavel class="row" @click="tocar(h.song)">
-              <div class="key-badge">{{ h.song.key }}</div>
+              <Tom :tom="h.song.key" />
               <div class="grow">
                 <div class="title">{{ h.song.title }}</div>
                 <div v-if="h.snippet" class="sub trecho">“{{ h.snippet }}”</div>
-                <div v-if="meta(h.song)" class="sub">{{ meta(h.song) }}</div>
-                <div v-if="h.song.tags.length" class="tags">
-                  <span v-for="t in h.song.tags.slice(0, 4)" :key="t" class="tag">{{ t }}</span>
-                </div>
+                <div v-if="meta(h.song)" class="sub">{{ meta(h.song) }}<span
+                  v-if="extra(h.song)" class="so-cel">{{ '  •  ' + extra(h.song) }}</span></div>
+                <div v-else-if="extra(h.song)" class="sub so-cel">{{ extra(h.song) }}</div>
               </div>
-              <span v-if="copiaDaObra(obraDe(h.song))" class="ms tem" title="Está nas suas músicas">library_add_check</span>
+              <div class="col tags"><span v-for="t in h.song.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span></div>
+              <div class="col">{{ tocada(h.song) }}</div>
+              <span v-if="copiaDaObra(obraDe(h.song))" class="ms tem" role="img" aria-label="Está nas suas músicas" title="Está nas suas músicas">check</span>
               <div class="menu-wrap" @click.stop>
                 <button class="icon-btn" title="Mais opções" aria-label="Mais opções" @click="menu = menu === h.song.id ? null : h.song.id">
                   <span aria-hidden="true" class="ms">more_vert</span>
@@ -218,16 +221,33 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
           </ul>
         </template>
 
-        <ul v-else class="list">
-          <li v-for="sl in reps" :key="sl.id" v-clicavel class="row" @click="abrir({ nome: 'repertorio', id: sl.id })">
-            <span aria-hidden="true" class="ms rep-ic">queue_music</span>
+        <template v-else>
+        <!-- o próximo a tocar fica pronto em cima -->
+        <section v-if="proximo" class="proximo">
+          <div class="quando">{{ diaDe(proximo.date!) }}</div>
+          <h2>{{ proximo.name }}</h2>
+          <FitaTons :tons="tonsDoRep(proximo)" />
+          <div class="prox-acoes">
+            <button class="btn tocar" :disabled="!primeira" @click="abrir({ nome: 'musica', id: primeira!, setlistId: proximo.id })">
+              <span aria-hidden="true" class="ms fill">play_arrow</span>Tocar</button>
+            <button class="btn tonal ver" @click="abrir({ nome: 'repertorio', id: proximo.id })">
+              Ver as {{ proximo.songIds.length }} músicas</button>
+          </div>
+        </section>
+        <ul class="list">
+          <li v-for="sl in demais" :key="sl.id" v-clicavel class="row" @click="abrir({ nome: 'repertorio', id: sl.id })">
+            <div class="dia" :class="{ sem: !sl.date }">
+              <template v-if="sl.date"><b>{{ Number(sl.date.slice(8, 10)) }}</b>{{ mesDe(sl.date) }}</template>
+              <span v-else aria-hidden="true" class="ms">queue_music</span>
+            </div>
             <div class="grow">
               <div class="title">{{ sl.name }}</div>
               <div class="sub">
-                {{ [sl.date ? fmtData(sl.date) : '', `${sl.songIds.length} músicas`,
+                {{ [sl.songIds.length === 1 ? '1 música' : `${sl.songIds.length} músicas`,
                     ativa && sl.dono && sl.dono !== eu ? `de ${nomeDe(sl.dono)}` : ''].filter(Boolean).join('  •  ') }}
               </div>
             </div>
+            <div class="col fita-col"><FitaTons :tons="tonsDoRep(sl).slice(0, 9)" /></div>
             <div class="menu-wrap" @click.stop>
               <button class="icon-btn" title="Mais opções" aria-label="Mais opções" @click="menu = menu === sl.id ? null : sl.id">
                 <span aria-hidden="true" class="ms">more_vert</span>
@@ -248,11 +268,10 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
             <button class="btn" @click.stop="novoRep = true"><span aria-hidden="true" class="ms">add</span>Criar repertório</button>
           </li>
         </ul>
+        </template>
       </div>
 
-      <button v-if="!vazia" class="fab no-print" @click="prefs.aba === 'songs' ? novaMusica() : (novoRep = true)">
-        <span aria-hidden="true" class="ms">add</span>{{ prefs.aba === 'songs' ? 'Música' : 'Repertório' }}
-      </button>
+      <button v-if="!vazia" class="fab so-cel no-print" @click="criar"><span aria-hidden="true" class="ms">add</span>{{ prefs.aba === 'songs' ? 'Música' : 'Repertório' }}</button>
     </template>
 
     <Prompt v-if="novoRep" titulo="Novo repertório" dica="Nome" ok="Criar"
@@ -273,35 +292,44 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
   all: unset; cursor: pointer; font: inherit; color: inherit;
   display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.estreito { display: none; }
-@media (max-width: 480px) {
-  .largo { display: none; }
-  .estreito { display: block; }
+.grupo-em-uso:hover { color: var(--text); }
+.grupo-em-uso:focus-visible { box-shadow: 0 0 0 3px var(--accent-ring); border-radius: 4px; }
+@media (min-width: 900px) { .grupo-em-uso { display: none; } }
+.logo { width: 30px; height: 30px; margin: 0 2px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 12px 110px; }
+
+.porta {
+  max-width: 1000px; margin: 0 auto; padding: 32px 20px 48px; display: grid; gap: 32px;
 }
-.aceite { font-size: 12px; margin: 10px 0 0; }
-.baixar-apk { margin-top: 14px; text-decoration: none; }
+.porta h1 { font-size: 32px; line-height: 1.12; font-weight: 700; letter-spacing: -1px; margin: 0 0 12px; text-wrap: balance; }
+.porta p { font-size: 15.5px; line-height: 1.5; margin: 0; max-width: 46ch; }
+.porta .aceite { font-size: 13px; }
+@media (min-width: 800px) {
+  .porta { grid-template-columns: 1fr minmax(0, 380px); align-items: center; gap: 64px; padding-top: 12vh; }
+  .porta h1 { font-size: 44px; letter-spacing: -1.6px; }
+}
+.acoes-entrar { display: flex; gap: 10px; flex-wrap: wrap; margin: 24px 0 16px; }
+.baixar-apk { height: 44px; text-decoration: none; }
+.entrar { margin-top: 24px; }
+
 .vazio { text-align: center; padding: 32px 16px; list-style: none; }
 .vazio > .ms { font-size: 40px; color: var(--accent); }
 .vazio .title { font-weight: 650; margin: 8px 0 4px; }
 .vazio p { max-width: 420px; margin: 0 auto 14px; font-size: 14px; line-height: 1.45; }
-.grupo-em-uso:hover { color: var(--text); }
-.logo { width: 28px; height: 28px; margin: 0 2px 0 2px; }
-.wrap { max-width: 960px; margin: 0 auto; padding: 0 12px 110px; }
-.trecho { color: var(--accent); font-style: italic; }
-.tags { display: flex; gap: 4px; margin-top: 4px; }
-.rep-ic { color: var(--muted); margin: 0 4px; }
-.tem { color: var(--accent-text); font-size: 19px; opacity: .8; }
-.menu .ms { font-size: 20px; color: var(--muted); vertical-align: -5px; margin-right: 10px; }
-.menu-wrap { position: relative; }
-.menu {
-  position: absolute; right: 0; top: 44px; z-index: 20; background: var(--surface);
-  border-radius: 16px; padding: 6px 0; min-width: 190px; box-shadow: 0 8px 24px rgba(0,0,0,.35);
-}
-.menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 12px 18px; font-size: 15px; }
-.menu button:hover { background: var(--chip); }
-.sujo { color: #ffb74d; font-size: 13px; }
-.entrar { margin-top: 24px; }
-.acoes-entrar { display: flex; gap: 8px; flex-wrap: wrap; }
+.trecho { color: var(--accent-text) !important; font-style: italic; }
+.tem { color: var(--dim); font-size: 19px; }
+
+.proximo { background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 16px; padding: 18px; margin: 4px 0 18px; }
+.quando { color: var(--accent-text); font-weight: 600; font-size: 14px; }
+.proximo h2 { font-size: 24px; font-weight: 700; letter-spacing: -.6px; line-height: 1.2; margin: 2px 0 14px; overflow-wrap: anywhere; }
+.prox-acoes { display: flex; gap: 10px; margin-top: 16px; }
+.ver { height: 44px; }
+.dia { width: 40px; flex: none; text-align: center; font-size: 12px; line-height: 1.15; color: var(--muted); }
+.dia b { display: block; font-size: 19px; font-weight: 650; letter-spacing: -.5px; color: var(--text); }
+.row .fita-col { width: 300px; }
+.fita-col :deep(.fita) { justify-content: flex-end; }
+.fita-col :deep(.tom) { max-width: 34px; font-size: 11.5px; }
+
 .data { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.data .ms { color: var(--accent); }
+.data .ms { color: var(--muted); }
 </style>

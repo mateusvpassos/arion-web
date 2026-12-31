@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Telas empilhadas como no app (src/nav.ts).
 import { computed } from 'vue';
-import { nav, abrir, trocar, atual } from './nav';
+import { nav, abrir, trocar, atual, HUB, COM_LADO } from './nav';
 import { ouvir } from './live';
 import * as be from './backend';
 import { live } from './live';
@@ -21,6 +21,7 @@ import Atividade from './views/Atividade.vue';
 import Imprimir from './views/Imprimir.vue';
 import Minhas from './views/Minhas.vue';
 import Obra from './views/Obra.vue';
+import Navegacao from './components/Navegacao.vue';
 import Avisos from './components/Avisos.vue';
 
 const t = computed(() => nav.pilha[nav.pilha.length - 1]);
@@ -43,24 +44,29 @@ ouvir({
     } else abrir({ nome: 'musica', id: n.songId, setlistId });
   },
 });
+// sem entrar não há p/ onde navegar: a tela de entrada tem os seus botões
+const menu = computed(() => be.pronto.value && COM_LADO.has(t.value.nome));
 </script>
 
 <template>
-  <Inicio v-if="t.nome === 'inicio'" />
-  <Musica v-else-if="t.nome === 'musica'" :key="chave" :id="t.id" :setlist-id="t.setlistId" />
-  <Editar v-else-if="t.nome === 'editar'" :key="chave" :id="t.id" :nova="t.nova" :acervo="t.acervo" />
-  <Minhas v-else-if="t.nome === 'minhas'" />
-  <Obra v-else-if="t.nome === 'obra'" :key="chave" :obra="t.obra" :versao-id="t.versaoId" />
-  <Repertorio v-else-if="t.nome === 'repertorio'" :key="chave" :id="t.id" />
-  <Sugestoes v-else-if="t.nome === 'sugestoes'" />
-  <Sugestao v-else-if="t.nome === 'sugestao'" :key="chave" :id="t.id" />
-  <Versoes v-else-if="t.nome === 'versoes'" :key="chave" :id="t.id" :acervo="t.acervo" />
-  <Grupo v-else-if="t.nome === 'grupo'" />
-  <GrupoDetalhe v-else-if="t.nome === 'grupoDetalhe'" :key="chave" :id="t.id" />
-  <GrupoAdicionar v-else-if="t.nome === 'grupoAdicionar'" :key="chave" :id="t.id" />
-  <Atividade v-else-if="t.nome === 'atividade'" />
-  <Config v-else-if="t.nome === 'config'" />
-  <AoVivo v-else-if="t.nome === 'aovivo'" />
-  <Imprimir v-else-if="t.nome === 'imprimir'" :key="chave" :setlist-id="t.setlistId" :song-id="t.songId" />
+  <Navegacao v-if="menu" />
+  <div :class="{ 'com-lado': menu, 'com-pe': menu && HUB.has(t.nome) }">
+    <Inicio v-if="t.nome === 'inicio'" />
+    <Musica v-else-if="t.nome === 'musica'" :key="chave" :id="t.id" :setlist-id="t.setlistId" />
+    <Editar v-else-if="t.nome === 'editar'" :key="chave" :id="t.id" :nova="t.nova" :acervo="t.acervo" />
+    <Minhas v-else-if="t.nome === 'minhas'" />
+    <Obra v-else-if="t.nome === 'obra'" :key="chave" :obra="t.obra" :versao-id="t.versaoId" />
+    <Repertorio v-else-if="t.nome === 'repertorio'" :key="chave" :id="t.id" />
+    <Sugestoes v-else-if="t.nome === 'sugestoes'" />
+    <Sugestao v-else-if="t.nome === 'sugestao'" :key="chave" :id="t.id" />
+    <Versoes v-else-if="t.nome === 'versoes'" :key="chave" :id="t.id" :acervo="t.acervo" />
+    <Grupo v-else-if="t.nome === 'grupo'" />
+    <GrupoDetalhe v-else-if="t.nome === 'grupoDetalhe'" :key="chave" :id="t.id" />
+    <GrupoAdicionar v-else-if="t.nome === 'grupoAdicionar'" :key="chave" :id="t.id" />
+    <Atividade v-else-if="t.nome === 'atividade'" />
+    <Config v-else-if="t.nome === 'config'" />
+    <AoVivo v-else-if="t.nome === 'aovivo'" />
+    <Imprimir v-else-if="t.nome === 'imprimir'" :key="chave" :setlist-id="t.setlistId" :song-id="t.songId" />
+  </div>
   <Avisos />
 </template>

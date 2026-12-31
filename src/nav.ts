@@ -35,6 +35,24 @@ export function voltar() {
   if (nav.pilha.length > 1) history.back();
 }
 
+/** Telas do menu principal (no celular, com a barra embaixo). */
+export const HUB = new Set<Tela['nome']>(['inicio', 'minhas', 'aovivo', 'sugestoes', 'atividade', 'grupo', 'config']);
+/** Com a coluna de navegação no computador; tocar, editar e comparar usam a tela toda. */
+export const COM_LADO = new Set<Tela['nome']>([...HUB, 'repertorio', 'grupoDetalhe', 'grupoAdicionar']);
+
+/** Vai p/ uma tela do menu sem empilhar: "voltar" cai sempre no início. */
+export function irPara(t: Tela) {
+  const n = t.nome === 'inicio' ? 1 : 2;
+  const chegar = () => { if (n === 2) trocar(t); window.scrollTo(0, 0); };
+  if (nav.pilha.length < n) abrir(t);
+  else if (nav.pilha.length === n) chegar();
+  else {
+    // este ouvinte entra depois do que corta a pilha, então roda depois dele
+    window.addEventListener('popstate', chegar, { once: true });
+    history.go(n - nav.pilha.length);
+  }
+}
+
 /** Troca a tela de cima (ex.: próxima música do repertório). */
 export function trocar(t: Tela) {
   nav.pilha[nav.pilha.length - 1] = t;

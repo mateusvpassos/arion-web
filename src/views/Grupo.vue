@@ -89,7 +89,7 @@ const base = import.meta.env.BASE_URL;
         <div class="card">
           <h3 class="section-title"><span aria-hidden="true" class="ms">public</span>Acervo geral</h3>
           <p>
-            É a aba <b>Músicas</b> da tela inicial: todas as músicas de quem usa o app. As suas entram lá
+            É a tela <b>Acervo</b>: todas as músicas de quem usa o app. As suas entram lá
             sozinhas (continuam suas; os outros só sugerem). Ao tocar ou pôr no repertório uma do acervo,
             ela vem p/ as suas músicas como cópia — dá p/ mudar o tom e as anotações sem mexer na original.
           </p>
@@ -114,7 +114,7 @@ const base = import.meta.env.BASE_URL;
 }
 .grupos li:hover { background: var(--chip); }
 .av {
-  width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: #fff;
+  width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text);
   display: grid; place-items: center; font-weight: 600; flex: none;
 }
 .av.grande { width: 46px; height: 46px; font-size: 20px; }

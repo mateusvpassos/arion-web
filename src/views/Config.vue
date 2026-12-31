@@ -128,12 +128,13 @@ async function limparRepetidas() {
     <AppBar titulo="Configurações" />
     <div class="wrap">
       <section class="card">
-        <label class="linha">
-          <span class="grow">Tema escuro</span>
-          <input type="checkbox" class="switch" :checked="prefs.tema === 'dark'"
-            @change="prefs.tema = ($event.target as HTMLInputElement).checked ? 'dark' : 'light'" />
-        </label>
-        <div class="lbl">Cor do tema</div>
+        <h3 class="section-title"><span aria-hidden="true" class="ms">palette</span>Aparência</h3>
+        <div class="temas" role="group" aria-label="Tema">
+          <button v-for="t in (['dark', 'light'] as const)" :key="t" class="chip" :class="{ on: prefs.tema === t }"
+            :aria-pressed="prefs.tema === t" @click="prefs.tema = t">
+            <span aria-hidden="true" class="ms">{{ t === 'dark' ? 'dark_mode' : 'light_mode' }}</span>{{ t === 'dark' ? 'Escuro' : 'Claro' }}</button>
+        </div>
+        <div class="lbl">Cor de destaque</div>
         <div class="cores">
           <button v-for="c in CORES" :key="c" class="cor" :style="{ background: hexDe(c) }"
             :class="{ on: prefs.cor === c }" :title="hexDe(c)" @click="prefs.cor = c">
@@ -143,9 +144,10 @@ async function limparRepetidas() {
       </section>
 
       <section class="card">
+        <h3 class="section-title"><span aria-hidden="true" class="ms">format_size</span>Cifra</h3>
         <div class="lbl">Tamanho da letra: {{ Math.round(prefs.fonte * 100) }}%</div>
         <input v-model.number="prefs.fonte" type="range" min="0.7" max="2.8" step="0.1" />
-        <div class="lbl">Velocidade auto-rolagem (padrão): {{ Math.round(prefs.velocidade) }}</div>
+        <div class="lbl">Velocidade da rolagem automática: {{ Math.round(prefs.velocidade) }}</div>
         <input v-model.number="prefs.velocidade" type="range" min="4" max="200" step="2" />
         <p class="faint dica">Cada música pode ter a sua (◀◀ ▶▶ na tela da música).</p>
       </section>
@@ -252,12 +254,13 @@ async function limparRepetidas() {
 .dica { font-size: 13px; margin: 4px 0; }
 .cores { display: flex; flex-wrap: wrap; gap: 10px; }
 .cor {
-  width: 44px; height: 44px; border-radius: 50%; border: 3px solid transparent;
+  width: 40px; height: 40px; border-radius: 50%; border: 0;
   display: grid; place-items: center; color: #fff;
 }
-.cor.on { border-color: var(--text); }
+.cor.on { box-shadow: 0 0 0 3px var(--panel-2), 0 0 0 5px var(--text); }
 input[type='range'] { width: 100%; padding: 0; accent-color: var(--accent); background: transparent; }
-.switch { width: 22px; height: 22px; accent-color: var(--accent); }
+.temas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.temas .chip { height: 44px; justify-content: center; font-size: 14px; }
 .tecla { margin-top: 10px; }
 .full { width: 100%; margin-bottom: 6px; }
 .ok { color: var(--ok); }

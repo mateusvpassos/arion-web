@@ -191,7 +191,7 @@ const sub = (s: Song) => [
 .lista { list-style: none; margin: 0 0 8px; padding: 0; }
 .lista li { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
 .av {
-  width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: #fff;
+  width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text);
   display: grid; place-items: center; font-weight: 600; flex: none;
 }
 .grow { flex: 1; min-width: 0; }

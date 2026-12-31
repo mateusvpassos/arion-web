@@ -5,6 +5,7 @@ import { wordMusica, imagemMusica } from '../exportar';
 import { live, seguindo, conduzindo, publicarNav, publicarRolagem, ouvir } from '../live';
 import { avisarErro, executar } from '../avisos';
 import AppBar from '../components/AppBar.vue';
+import Tom from '../components/Tom.vue';
 import ChordChart from '../components/ChordChart.vue';
 import Permissoes from '../components/Permissoes.vue';
 import { abrir, trocar, prefs } from '../nav';
@@ -91,7 +92,7 @@ function passo(t: number) {
   }
   raf = requestAnimationFrame(passo);
 }
-watch(rolando, (v) => { cancelAnimationFrame(raf); ultimo = 0; sobra = 0; if (v) raf = requestAnimationFrame(passo); });
+watch(rolando, (v) => { ajustes.value = false; cancelAnimationFrame(raf); ultimo = 0; sobra = 0; if (v) raf = requestAnimationFrame(passo); });
 onBeforeUnmount(() => cancelAnimationFrame(raf));
 function setVel(delta: number) {
   const s = song.value;
@@ -130,10 +131,10 @@ function toggleMetro() {
 
 // ---- diagrama / exportar / tela cheia ----
 const diagrama = ref('');
-const exportar = ref(false);
+const menu = ref(false);
+const ajustes = ref(false); // celular: letra, capo, metrônomo...
 const prefixo = computed(() => (lista.value.length > 1 ? `${idx.value + 1}. ` : ''));
 function exporta(tipo: 'pdf' | 'docx' | 'img') {
-  exportar.value = false;
   const m = mostrada.value!;
   if (tipo === 'pdf') abrir({ nome: 'imprimir', songId: props.id, setlistId: props.setlistId });
   if (tipo === 'docx') executar({ fazendo: 'Gerando o Word…', feito: 'Word baixado' }, () => wordMusica(m, prefixo.value));
@@ -223,6 +224,7 @@ const origem = computed(() => (song.value ? baseDe(song.value) : undefined));
 const novidade = computed(() => !!song.value && temNovidade(song.value));
 const verDiff = ref(false);
 const nomeNova = ref(false);
+const mexe = computed(() => !!song.value && (doAcervo.value ? podeEditarA(song.value) : podeEditar.value));
 const minha = computed(() => !!song.value && (!song.value.dono || song.value.dono === eu.value));
 const diferente = computed(() => !!origem.value && !!song.value && resumoMudancas(origem.value, song.value).length > 0);
 function publicarNova(nome: string) {
@@ -237,7 +239,7 @@ const sub = computed(() => {
   return [
     origem.value && (obras.value[obraDe(origem.value)]?.length ?? 0) > 1 ? rotulo(origem.value) : '',
     m.key,
-    s.capo ? `capo ${s.capo}${comCapo.value ? '' : ' (off)'}` : '',
+    s.capo ? `capo ${s.capo}${comCapo.value ? '' : ' (sem usar)'}` : '',
     tom.value ? `${tom.value > 0 ? '+' : ''}${tom.value}` : '',
     s.bpm ? `${s.bpm} BPM` : '',
     lista.value.length > 1 ? `${idx.value + 1}/${lista.value.length}` : '',
@@ -250,45 +252,36 @@ const sub = computed(() => {
 
 <template>
   <div v-if="!song || !mostrada" class="empty">Música não encontrada</div>
-  <div v-else class="tela" :class="{ cheia }" @click="exportar = false">
+  <div v-else class="tela" :class="{ cheia }" @click="menu = ajustes = false">
     <AppBar v-if="!cheia" :titulo="song.title" :sub="sub">
+      <button v-if="doAcervo" class="btn text" @click="adicionarMinhas">
+        <span aria-hidden="true" class="ms">library_add</span>Adicionar<span class="so-pc">às minhas músicas</span></button>
+      <button v-if="doGrupo || doAcervo" class="icon-btn" :title="mexe ? 'Editar' : 'Sugerir mudança'" :aria-label="mexe ? 'Editar' : 'Sugerir mudança'"
+        @click="abrir({ nome: 'editar', id: song.id, acervo: doAcervo || undefined })">
+        <span aria-hidden="true" class="ms">{{ mexe ? 'edit' : 'rate_review' }}</span></button>
+      <!-- o resto com nome, num menu: eram até sete ícones na barra -->
       <div class="menu-wrap">
-        <button class="icon-btn" title="Exportar" aria-label="Exportar" @click.stop="exportar = !exportar"><span aria-hidden="true" class="ms">ios_share</span></button>
-        <div v-if="exportar" class="menu" @click.stop>
+        <button class="icon-btn" title="Mais opções" aria-label="Mais opções" :aria-expanded="menu" @click.stop="menu = !menu">
+          <span aria-hidden="true" class="ms">more_vert</span></button>
+        <div v-if="menu" class="menu">
+          <button v-if="doAcervo" @click="abrir({ nome: 'obra', obra: obraDe(song), versaoId: song.id })">
+            <span aria-hidden="true" class="ms">layers</span>{{ (obras[obraDe(song)]?.length ?? 1) > 1 ? 'Ver versões' : 'Versões e detalhes' }}</button>
+          <button v-else-if="origem" @click="abrir({ nome: 'obra', obra: obraDe(origem), versaoId: origem.id })">
+            <span aria-hidden="true" class="ms">public</span>Ver no acervo ({{ rotulo(origem) }} de {{ nomeA(origem.dono) }})</button>
+          <button v-else-if="cloud.user && minha && doGrupo" @click="publicar(song)">
+            <span aria-hidden="true" class="ms">publish</span>Publicar no acervo geral</button>
+          <button v-if="diferente" @click="nomeNova = true">
+            <span aria-hidden="true" class="ms">library_add</span>Publicar como nova versão</button>
+          <button v-if="doAcervo || (ativa && doGrupo)" @click="abrir({ nome: 'versoes', id: song.id, acervo: doAcervo || undefined })">
+            <span aria-hidden="true" class="ms">history</span>Histórico de revisões</button>
+          <button v-if="ativa && doGrupo" @click="perm = true">
+            <span aria-hidden="true" class="ms">manage_accounts</span>Dono e quem pode editar</button>
+          <hr />
           <button @click="exporta('pdf')"><span aria-hidden="true" class="ms">print</span>PDF / Imprimir</button>
           <button @click="exporta('docx')"><span aria-hidden="true" class="ms">description</span>Word (.docx)</button>
           <button @click="exporta('img')"><span aria-hidden="true" class="ms">image</span>Imagem (PNG)</button>
         </div>
       </div>
-      <template v-if="doAcervo">
-        <button class="icon-btn" title="Adicionar às minhas músicas" aria-label="Adicionar às minhas músicas" @click="adicionarMinhas">
-          <span aria-hidden="true" class="ms">library_add</span></button>
-        <button class="icon-btn" :title="(obras[obraDe(song)]?.length ?? 1) > 1 ? 'Ver versões' : 'Versões e detalhes'" :aria-label="(obras[obraDe(song)]?.length ?? 1) > 1 ? 'Ver versões' : 'Versões e detalhes'"
-          @click="abrir({ nome: 'obra', obra: obraDe(song), versaoId: song.id })"><span aria-hidden="true" class="ms">layers</span></button>
-        <button class="icon-btn" title="Histórico de revisões" aria-label="Histórico de revisões" @click="abrir({ nome: 'versoes', id: song.id, acervo: true })">
-          <span aria-hidden="true" class="ms">history</span></button>
-        <button class="icon-btn" :title="podeEditarA(song) ? 'Editar' : 'Sugerir mudança'" :aria-label="podeEditarA(song) ? 'Editar' : 'Sugerir mudança'"
-          @click="abrir({ nome: 'editar', id: song.id, acervo: true })">
-          <span aria-hidden="true" class="ms">{{ podeEditarA(song) ? 'edit' : 'rate_review' }}</span></button>
-      </template>
-      <button v-else-if="origem" class="icon-btn" :title="`Ver no acervo (${rotulo(origem)} de ${nomeA(origem.dono)})`" :aria-label="`Ver no acervo (${rotulo(origem)} de ${nomeA(origem.dono)})`"
-        @click="abrir({ nome: 'obra', obra: obraDe(origem), versaoId: origem.id })"><span aria-hidden="true" class="ms">public</span></button>
-      <button v-else-if="cloud.user && minha && doGrupo" class="icon-btn" title="Publicar no acervo geral" aria-label="Publicar no acervo geral"
-        @click="publicar(song)"><span aria-hidden="true" class="ms">publish</span></button>
-      <button v-if="diferente" class="icon-btn" title="Publicar como nova versão no acervo" aria-label="Publicar como nova versão no acervo" @click="nomeNova = true">
-        <span aria-hidden="true" class="ms">library_add</span></button>
-      <template v-if="ativa && doGrupo">
-        <button class="icon-btn" title="Histórico de revisões" aria-label="Histórico de revisões" @click="abrir({ nome: 'versoes', id: song.id })">
-          <span aria-hidden="true" class="ms">history</span>
-        </button>
-        <button class="icon-btn" title="Dono e quem pode editar" aria-label="Dono e quem pode editar" @click="perm = true">
-          <span aria-hidden="true" class="ms">manage_accounts</span>
-        </button>
-      </template>
-      <button v-if="doGrupo" class="icon-btn" :title="podeEditar ? 'Editar' : 'Sugerir mudança'" :aria-label="podeEditar ? 'Editar' : 'Sugerir mudança'"
-        @click="abrir({ nome: 'editar', id: song.id })">
-        <span aria-hidden="true" class="ms">{{ podeEditar ? 'edit' : 'rate_review' }}</span>
-      </button>
     </AppBar>
     <div v-else class="flutua no-print">
       <button class="icon-btn" :class="{ on: prefs.soLetra }" title="Só letra" aria-label="Só letra" @click="prefs.soLetra = !prefs.soLetra">
@@ -314,48 +307,54 @@ const sub = computed(() => {
     <div v-if="!cheia && song.notes" class="nota"><span aria-hidden="true" class="ms">sticky_note_2</span><i>{{ song.notes }}</i></div>
 
     <main class="cifra">
-      <ChordChart :song="mostrada" :fonte="prefs.fonte" :letra="prefs.soLetra" />
+      <ChordChart :song="mostrada" :fonte="prefs.fonte" :letra="prefs.soLetra" quebrar />
     </main>
 
-    <footer v-if="!cheia" class="barra no-print">
-      <button class="icon-btn" title="Música anterior" aria-label="Música anterior" :disabled="idx <= 0" v-if="lista.length > 1" @click="ir(idx - 1)">
-        <span aria-hidden="true" class="ms">skip_previous</span>
-      </button>
-      <button class="icon-btn" title="Tom -" aria-label="Tom -" @click="setTom(tom - 1)"><span aria-hidden="true" class="ms">remove</span></button>
-      <span class="lbl" title="Tom em que a música está sendo mostrada">Tom {{ mostrada.key }}</span>
-      <button class="icon-btn" title="Tom +" aria-label="Tom +" @click="setTom(tom + 1)"><span aria-hidden="true" class="ms">add</span></button>
-      <button class="icon-btn" title="Fonte -" aria-label="Fonte -" @click="prefs.fonte = Math.max(0.7, +(prefs.fonte - 0.1).toFixed(1))">
-        <span aria-hidden="true" class="ms">text_decrease</span>
-      </button>
-      <button class="icon-btn" title="Fonte +" aria-label="Fonte +" @click="prefs.fonte = Math.min(2.8, +(prefs.fonte + 0.1).toFixed(1))">
-        <span aria-hidden="true" class="ms">text_increase</span>
-      </button>
-      <template v-if="podeEditar">
-        <button class="icon-btn" title="Capo -" aria-label="Capo -" :disabled="!song.capo" @click="setCapo(-1)"><span aria-hidden="true" class="ms">remove</span></button>
-        <span class="lbl">Capo {{ song.capo }}</span>
-        <button class="icon-btn" title="Capo +" aria-label="Capo +" @click="setCapo(1)"><span aria-hidden="true" class="ms">add</span></button>
-      </template>
-      <button v-if="song.capo" class="icon-btn" :class="{ on: comCapo }" title="Acordes com capo" aria-label="Acordes com capo"
-        @click="comCapo = !comCapo"><span aria-hidden="true" class="ms">album</span></button>
-      <button class="icon-btn" :class="{ on: prefs.soLetra }"
-        :title="prefs.soLetra ? 'Mostrar acordes' : 'Só letra (p/ quem canta)'" :aria-label="prefs.soLetra ? 'Mostrar acordes' : 'Só letra (p/ quem canta)'"
-        @click="prefs.soLetra = !prefs.soLetra"><span aria-hidden="true" class="ms">lyrics</span></button>
-      <button class="icon-btn play" :class="{ on: rolando }" title="Auto-rolagem" aria-label="Auto-rolagem" @click="rolando = !rolando">
-        <span aria-hidden="true" class="ms fill">{{ rolando ? 'pause' : 'play_arrow' }}</span>
-      </button>
-      <template v-if="rolando">
-        <button class="icon-btn" title="Mais devagar" aria-label="Mais devagar" @click="setVel(-4)"><span aria-hidden="true" class="ms">fast_rewind</span></button>
-        <span class="lbl vel" :title="song.scrollSpeed ? 'Velocidade desta música (clique p/ voltar à padrão)' : 'Velocidade padrão (das configurações)'"
-          @click="velPadrao">
-          {{ Math.round(velocidade) }}{{ song.scrollSpeed ? '' : '*' }}
-        </span>
-        <button class="icon-btn" title="Mais rápido" aria-label="Mais rápido" @click="setVel(4)"><span aria-hidden="true" class="ms">fast_forward</span></button>
-      </template>
-      <button v-if="song.bpm" class="icon-btn" :class="{ on: metro }" :title="`Metrônomo ${song.bpm}`" :aria-label="`Metrônomo ${song.bpm}`" @click="toggleMetro">
-        <span aria-hidden="true" class="ms">av_timer</span></button>
-      <button class="icon-btn" title="Tela cheia" aria-label="Tela cheia" @click="toggleCheia"><span aria-hidden="true" class="ms">fullscreen</span></button>
-      <button class="icon-btn" title="Próxima música" aria-label="Próxima música" v-if="lista.length > 1" :disabled="idx >= lista.length - 1"
-        @click="ir(idx + 1)"><span aria-hidden="true" class="ms">skip_next</span></button>
+    <footer v-if="!cheia" class="barra no-print" @click.stop>
+      <!-- no computador fica na própria barra; no celular abre em cima dela -->
+      <div class="ajustes" :class="{ aberto: ajustes }">
+        <div class="par"><span class="nome">Letra</span>
+          <button class="icon-btn" title="Fonte -" aria-label="Fonte -" @click="prefs.fonte = Math.max(0.7, +(prefs.fonte - 0.1).toFixed(1))">
+            <span aria-hidden="true" class="ms">text_decrease</span></button>
+          <button class="icon-btn" title="Fonte +" aria-label="Fonte +" @click="prefs.fonte = Math.min(2.8, +(prefs.fonte + 0.1).toFixed(1))">
+            <span aria-hidden="true" class="ms">text_increase</span></button>
+        </div>
+        <div v-if="podeEditar || song.capo" class="par"><span class="nome">Capo</span>
+          <button v-if="podeEditar" class="icon-btn" title="Capo -" aria-label="Capo -" :disabled="!song.capo" @click="setCapo(-1)"><span aria-hidden="true" class="ms">remove</span></button>
+          <span class="lbl">{{ song.capo }}</span>
+          <button v-if="podeEditar" class="icon-btn" title="Capo +" aria-label="Capo +" @click="setCapo(1)"><span aria-hidden="true" class="ms">add</span></button>
+        </div>
+        <button v-if="song.capo" class="op" :class="{ on: comCapo }" :aria-pressed="comCapo" title="Mostrar os acordes como se tocam com o capo"
+          @click="comCapo = !comCapo"><span aria-hidden="true" class="ms">album</span>Com capo</button>
+        <button class="op" :class="{ on: prefs.soLetra }" :aria-pressed="prefs.soLetra" title="Sem acordes, para quem canta"
+          @click="prefs.soLetra = !prefs.soLetra"><span aria-hidden="true" class="ms">lyrics</span>Só letra</button>
+        <button v-if="song.bpm" class="op" :class="{ on: metro }" :aria-pressed="metro" :title="`Metrônomo em ${song.bpm} BPM`" @click="toggleMetro">
+          <span aria-hidden="true" class="ms">av_timer</span>{{ song.bpm }} BPM</button>
+        <button class="op" title="Tela cheia" @click="toggleCheia"><span aria-hidden="true" class="ms">fullscreen</span>Tela cheia</button>
+      </div>
+
+      <div class="fixos" :class="{ rolando }">
+        <button v-if="lista.length > 1" class="icon-btn" title="Música anterior" aria-label="Música anterior" :disabled="idx <= 0" @click="ir(idx - 1)">
+          <span aria-hidden="true" class="ms">skip_previous</span></button>
+        <div class="tom-atual" title="Tom em que a música está sendo mostrada">
+          <button class="icon-btn" title="Tom -" aria-label="Tom -" @click="setTom(tom - 1)"><span aria-hidden="true" class="ms">remove</span></button>
+          <Tom :tom="mostrada.key" />
+          <button class="icon-btn" title="Tom +" aria-label="Tom +" @click="setTom(tom + 1)"><span aria-hidden="true" class="ms">add</span></button>
+        </div>
+        <button class="icon-btn play" :title="rolando ? 'Parar a rolagem' : 'Rolar sozinho'" :aria-label="rolando ? 'Parar a rolagem' : 'Rolar sozinho'" @click="rolando = !rolando">
+          <span aria-hidden="true" class="ms fill">{{ rolando ? 'pause' : 'play_arrow' }}</span>
+        </button>
+        <template v-if="rolando">
+          <button class="icon-btn" title="Mais devagar" aria-label="Mais devagar" @click="setVel(-4)"><span aria-hidden="true" class="ms">fast_rewind</span></button>
+          <button class="lbl vel" :title="song.scrollSpeed ? 'Velocidade desta música (clique p/ voltar à padrão)' : 'Velocidade padrão (das configurações)'"
+            @click="velPadrao">{{ Math.round(velocidade) }}{{ song.scrollSpeed ? '' : '*' }}</button>
+          <button class="icon-btn" title="Mais rápido" aria-label="Mais rápido" @click="setVel(4)"><span aria-hidden="true" class="ms">fast_forward</span></button>
+        </template>
+        <button v-else class="icon-btn so-cel" :class="{ on: ajustes }" title="Ajustes" aria-label="Ajustes" :aria-expanded="ajustes" @click="ajustes = !ajustes">
+          <span aria-hidden="true" class="ms">tune</span></button>
+        <button v-if="lista.length > 1" class="icon-btn" title="Próxima música" aria-label="Próxima música" :disabled="idx >= lista.length - 1"
+          @click="ir(idx + 1)"><span aria-hidden="true" class="ms">skip_next</span></button>
+      </div>
     </footer>
 
     <div v-if="rolando" class="faixa no-print"></div>
@@ -372,7 +371,7 @@ const sub = computed(() => {
 <style scoped>
 .tela { padding-bottom: 60vh; }
 .acordes {
-  display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; margin-top: -12px; background: var(--panel);
+  display: flex; gap: 6px; overflow-x: auto; padding: 8px max(12px, calc((100% - 860px) / 2 + 16px)); margin-top: -12px; background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
 .ac { color: var(--chord); font: 700 13px var(--mono); height: 30px; cursor: pointer; }
@@ -384,27 +383,56 @@ const sub = computed(() => {
 }
 .tela.cheia { padding-top: 8px; }
 .nota {
-  display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; padding: 8px 12px;
-  background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid var(--accent);
-  border-radius: 8px; font-size: 13.5px; color: var(--muted);
+  display: flex; align-items: center; gap: 8px; max-width: 860px; margin: 14px auto 0; padding: 0 16px;
+  font-size: 14px; color: var(--muted);
 }
 .nota .ms { font-size: 18px; }
-.cifra { padding: 8px 16px; max-width: 1100px; }
+.cifra { padding: 0 16px; max-width: 860px; margin: 0 auto; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
+@media (max-width: 899px) { .menu { max-width: calc(100vw - 24px); } .menu button { padding: 11px 10px; font-size: 14.5px; } }
 .barra {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: safe center;
-  gap: 2px; height: 58px; padding: 0 10px; overflow-x: auto;
-  background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(10px);
-  border-top: 1px solid var(--border);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
+  background: var(--panel); border-top: 1px solid var(--border);
 }
-.lbl { font: 600 12px var(--mono); color: var(--muted); padding: 0 4px; white-space: nowrap; }
+.fixos { display: flex; align-items: center; justify-content: center; gap: 6px; height: 64px; padding: 0 8px; }
+.tom-atual { display: flex; align-items: center; border: 1px solid var(--border-2); border-radius: 12px; }
+.tom-atual .icon-btn { width: 42px; height: 42px; }
+.tom-atual .tom { min-width: 40px; text-align: center; font-size: 18px; }
+.lbl { font: 600 13px var(--mono); color: var(--text); padding: 0 4px; white-space: nowrap; }
+.vel { border: 0; background: transparent; height: 38px; }
+.par { display: flex; align-items: center; }
+.nome { color: var(--muted); font-size: 13px; font-weight: 500; margin-right: 4px; }
+.op {
+  display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap;
+}
+.op .ms { font-size: 20px; }
+.op:hover { background: var(--chip); color: var(--text); }
+.op.on { background: var(--accent-soft); color: var(--accent-text); }
+@media (min-width: 900px) {
+  .barra { display: flex; flex-direction: row-reverse; align-items: center; justify-content: center; gap: 20px; }
+  .ajustes { display: flex; align-items: center; gap: 6px; }
+  .par { margin-right: 10px; }
+  .fixos { padding: 0; }
+}
+@media (max-width: 899px) {
+  /* rolando, o lugar do tom fica p/ a velocidade */
+  .fixos.rolando .tom-atual { display: none; }
+  .ajustes { display: none; }
+  .ajustes.aberto { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); }
+  .ajustes .par, .ajustes .op { height: 48px; padding: 0 12px; margin: 0; border-radius: 10px; background: var(--chip); font-size: 14px; color: var(--text); }
+  .ajustes .op.on { background: var(--accent-soft); color: var(--accent-text); }
+  .ajustes .nome { margin-right: auto; font-size: 14px; color: var(--text); }
+}
 .novo { display: flex; align-items: center; gap: 10px; border-radius: 0; flex-wrap: wrap; }
 .novo .grow { flex: 1; min-width: 200px; }
-.aviso { margin: 6px 16px; color: var(--ok); }
+.aviso { max-width: 860px; margin: 6px auto; padding: 0 16px; color: var(--ok); }
 .barra .play {
-  width: 42px; height: 42px; border-radius: 50%; margin: 0 6px;
+  width: 48px; height: 48px; border-radius: 50%; margin: 0 6px;
   background: var(--grad); color: var(--on-accent);
-  box-shadow: 0 6px 16px -6px var(--accent-ring);
 }
+@media (max-width: 899px) { .fixos .play { width: 52px; height: 52px; } }
+.barra .play .ms { font-size: 28px; }
 .barra .play:hover { filter: brightness(1.08); background: var(--grad); color: var(--on-accent); }
 .faixa {
   position: fixed; left: 0; right: 0; top: 30vh; height: 3em; pointer-events: none;

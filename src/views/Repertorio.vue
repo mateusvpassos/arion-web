@@ -2,6 +2,10 @@
 import { ref, computed } from 'vue';
 import { executar } from '../avisos';
 import AppBar from '../components/AppBar.vue';
+import Prompt from '../components/Prompt.vue';
+import Tom from '../components/Tom.vue';
+import FitaTons from '../components/FitaTons.vue';
+import { tonsDoRep } from '../tons';
 import Permissoes from '../components/Permissoes.vue';
 import { abrir } from '../nav';
 import * as be from '../backend';
@@ -24,8 +28,13 @@ function salvar(mud: Partial<Setlist>, msg: Msg = null) {
   be.salvarSetlist({ ...sl.value, ...mud }, msg);
 }
 
-const nome = ref(sl.value?.name ?? '');
-function renomear() { if (nome.value.trim() && nome.value !== sl.value?.name) salvar({ name: nome.value.trim() }, { fazendo: 'Salvando…', feito: 'Nome do repertório salvo' }); }
+const renomeando = ref(false);
+function renomear(nome: string) {
+  renomeando.value = false;
+  if (nome && nome !== sl.value?.name) salvar({ name: nome }, { fazendo: 'Salvando…', feito: 'Nome do repertório salvo' });
+}
+const organizando = ref(false);
+const tons = computed(() => (sl.value ? tonsDoRep(sl.value) : []));
 const dataIso = computed({
   get: () => (sl.value?.date ?? '').slice(0, 10),
   set: (v: string) => salvar({ date: v ? `${v}T00:00:00.000` : null }, { fazendo: 'Salvando…', feito: 'Data salva' }),
@@ -120,61 +129,69 @@ const perm = ref(false);
 <template>
   <div v-if="!sl" class="empty">Repertório não encontrado</div>
   <div v-else @click="exportar = false">
-    <AppBar :titulo="sl.name" :sub="fmtData(sl.date)">
+    <AppBar :titulo="sl.name" :sub="[fmtData(sl.date), musicas.length === 1 ? '1 música' : `${musicas.length} músicas`].filter(Boolean).join('  •  ')">
+      <button v-if="pode" class="icon-btn" title="Renomear" aria-label="Renomear" @click="renomeando = true">
+        <span aria-hidden="true" class="ms">edit</span></button>
       <button v-if="ativa" class="icon-btn" title="Dono e quem pode editar" aria-label="Dono e quem pode editar" @click="perm = true">
         <span aria-hidden="true" class="ms">manage_accounts</span>
       </button>
-      <button class="icon-btn" title="Iniciar" aria-label="Iniciar" :disabled="!musicas.length"
-        @click="abrir({ nome: 'musica', id: musicas[0].id, setlistId: sl.id })">
-        <span aria-hidden="true" class="ms fill">play_circle</span>
-      </button>
-      <button class="icon-btn" title="PDF (todas as cifras, no tom do repertório)" aria-label="PDF (todas as cifras, no tom do repertório)" :disabled="!musicas.length"
-        @click="abrir({ nome: 'imprimir', setlistId: sl.id })"><span aria-hidden="true" class="ms">print</span></button>
-      <div class="menu-wrap">
-        <button class="icon-btn" title="Exportar" aria-label="Exportar" :disabled="!musicas.length" @click.stop="exportar = !exportar">
-          <span aria-hidden="true" class="ms">ios_share</span></button>
-        <div v-if="exportar" class="menu" @click.stop>
-          <button @click="exportar = false; abrir({ nome: 'imprimir', setlistId: sl.id })"><span aria-hidden="true" class="ms">print</span>PDF (todas as cifras)</button>
-          <button @click="exporta('docx')"><span aria-hidden="true" class="ms">description</span>Word (.docx)</button>
-          <button @click="exporta('img')"><span aria-hidden="true" class="ms">image</span>Imagem da lista</button>
-          <button @click="exporta('txt')"><span aria-hidden="true" class="ms">lyrics</span>Letras (TXT) — cantores</button>
-        </div>
-      </div>
     </AppBar>
 
     <div class="wrap">
       <div v-if="!pode" class="banner">
-        Repertório de {{ nomeDe(sl.dono) }} — só leitura. Para montar o seu, use Duplicar na lista de repertórios.
+        Repertório de {{ nomeDe(sl.dono) }} (só leitura). Para montar o seu, use Duplicar na lista de repertórios.
       </div>
-      <div v-else class="topo">
-        <input v-model="nome" class="grow" @blur="renomear" @keyup.enter="renomear" />
-        <label class="data"><span aria-hidden="true" class="ms">event</span><input v-model="dataIso" type="date" /></label>
+      <FitaTons :tons="tons" />
+      <div class="topo">
+        <button class="btn tocar" :disabled="!musicas.length"
+          @click="abrir({ nome: 'musica', id: musicas[0].id, setlistId: sl.id })">
+          <span aria-hidden="true" class="ms fill">play_arrow</span>Tocar</button>
+        <div class="menu-wrap">
+          <button class="btn tonal alto" :disabled="!musicas.length" :aria-expanded="exportar" @click.stop="exportar = !exportar">
+            <span aria-hidden="true" class="ms">ios_share</span>Exportar</button>
+          <div v-if="exportar" class="menu" @click.stop>
+            <button @click="exportar = false; abrir({ nome: 'imprimir', setlistId: sl.id })"><span aria-hidden="true" class="ms">print</span>PDF (todas as cifras)</button>
+            <button @click="exporta('docx')"><span aria-hidden="true" class="ms">description</span>Word (.docx)</button>
+            <button @click="exporta('img')"><span aria-hidden="true" class="ms">image</span>Imagem da lista</button>
+            <button @click="exporta('txt')"><span aria-hidden="true" class="ms">lyrics</span>Letras (TXT) — cantores</button>
+          </div>
+        </div>
+        <template v-if="pode">
+          <input v-model="dataIso" type="date" class="data" aria-label="Data do repertório" title="Data do repertório" />
+          <button class="btn so-pc alto add-pc" @click="add = true"><span aria-hidden="true" class="ms">add</span>Adicionar músicas</button>
+          <!-- celular: subir/descer/tirar só aparecem ao organizar, senão o nome não cabe -->
+          <button v-if="musicas.length" class="btn text so-cel" :aria-pressed="organizando" @click="organizando = !organizando">
+            {{ organizando ? 'Pronto' : 'Organizar' }}</button>
+        </template>
       </div>
 
-      <ol class="list">
+      <ol class="list" :class="{ organizando }">
         <li v-for="(s, i) in musicas" :key="s.id" v-clicavel class="row" :draggable="pode"
           @dragstart="arrastando = i" @dragover.prevent @drop="soltar(i)"
           @click="abrir({ nome: 'musica', id: s.id, setlistId: sl.id })">
           <span class="num">{{ i + 1 }}</span>
           <div class="grow">
             <div class="title">{{ s.title }}</div>
-            <div class="sub">
-              {{ [s.key, sl.transpose[s.id] ? `tom ${sl.transpose[s.id] > 0 ? '+' : ''}${sl.transpose[s.id]}` : '', s.artist].filter(Boolean).join('  •  ') }}
+            <div v-if="s.artist || sl.transpose[s.id]" class="sub">
+              {{ [s.artist, sl.transpose[s.id] ? `original ${s.key}` : ''].filter(Boolean).join('  •  ') }}
             </div>
           </div>
-          <template v-if="pode">
-            <button class="icon-btn" title="Subir" aria-label="Subir" @click.stop="mover(i, -1)"><span aria-hidden="true" class="ms">arrow_upward</span></button>
-            <button class="icon-btn" title="Descer" aria-label="Descer" @click.stop="mover(i, 1)"><span aria-hidden="true" class="ms">arrow_downward</span></button>
+          <div v-if="pode" class="mexer">
+            <button class="icon-btn" title="Subir" aria-label="Subir" :disabled="!i" @click.stop="mover(i, -1)"><span aria-hidden="true" class="ms">arrow_upward</span></button>
+            <button class="icon-btn" title="Descer" aria-label="Descer" :disabled="i === musicas.length - 1" @click.stop="mover(i, 1)"><span aria-hidden="true" class="ms">arrow_downward</span></button>
             <button class="icon-btn" title="Tirar do repertório" aria-label="Tirar do repertório" @click.stop="tirar(s.id)">
               <span aria-hidden="true" class="ms">remove_circle_outline</span>
             </button>
-          </template>
+          </div>
+          <Tom :tom="tons[i]" />
         </li>
-        <li v-if="!musicas.length" class="empty">Vazio — adicione músicas</li>
+        <li v-if="!musicas.length" class="empty">{{ pode ? 'Nenhuma música ainda. Adicione a primeira para montar a lista.' : 'Este repertório ainda não tem músicas.' }}</li>
       </ol>
     </div>
 
-    <button v-if="pode" class="fab no-print" @click="add = true"><span aria-hidden="true" class="ms">add</span>Músicas</button>
+    <Prompt v-if="renomeando" titulo="Nome do repertório" :valor="sl.name" ok="Salvar"
+      @fechar="renomeando = false" @ok="renomear" />
+    <button v-if="pode" class="fab so-cel no-print" @click="add = true"><span aria-hidden="true" class="ms">add</span>Músicas</button>
 
     <!-- adicionar -->
     <div v-if="add" class="scrim" @click.self="add = false">
@@ -213,16 +230,21 @@ const perm = ref(false);
 </template>
 
 <style scoped>
-.wrap { max-width: 960px; margin: 0 auto; padding: 0 12px 110px; display: flex; flex-direction: column; gap: 10px; }
-.topo { display: flex; gap: 8px; align-items: center; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 4px 12px 110px; display: flex; flex-direction: column; gap: 14px; }
+.topo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.alto, .data { height: 44px; }
+.menu { left: 0; right: auto; top: 50px; }
+.add-pc { margin-left: auto; }
 .grow { flex: 1; min-width: 0; }
-.data { display: flex; align-items: center; gap: 6px; }
-.data .ms { color: var(--accent); }
-.num {
-  width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: #fff;
-  display: grid; place-items: center; font-weight: 600; flex: none;
+.num { width: 40px; flex: none; text-align: center; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.mexer { display: flex; }
+@media (min-width: 900px) and (hover: hover) {
+  .mexer { opacity: 0; transition: opacity .12s; }
+  .row:hover .mexer, .row:focus-within .mexer, .row:focus .mexer { opacity: 1; }
 }
-:root[data-theme='light'] .num { color: #00105c; }
+@media (max-width: 899px) {
+  .list:not(.organizando) .mexer, .organizando .row > .tom { display: none; }
+}
 .title.small { font-size: 15px; }
 .alta { max-height: 90vh; }
 .full { width: 100%; }
