@@ -95,20 +95,28 @@ const vendoRep = ref(false);
 const avisoRep = ref('');
 async function procurarRepetidas() {
   vendoRep.value = true;
-  avisoRep.value = '';
+  avisoRep.value = erroRep.value = '';
   try { repetidas.value = await acharRepetidas(); }
-  catch (e) { avisoRep.value = `Não deu p/ procurar: ${(e as Error).message}`; }
+  catch (e) { erroRep.value = `Não deu p/ procurar: ${(e as Error).message}`; }
   finally { vendoRep.value = false; }
 }
+// o servidor pode demorar (sem internet, limite do dia): sem isto o botão
+// ficava parado e parecia que nada acontecia
+const apagando = ref<{ feitas: number; total: number } | null>(null);
+const demorou = ref(false);
+const erroRep = ref('');
 async function limparRepetidas() {
   const l = repetidas.value!;
-  vendoRep.value = true;
+  const total = l.reduce((n, r) => n + r.saem.length, 0);
+  apagando.value = { feitas: 0, total };
+  repetidas.value = null;
+  avisoRep.value = erroRep.value = '';
+  const t = setTimeout(() => (demorou.value = true), 8000);
   try {
-    await apagarRepetidas(l);
-    repetidas.value = null;
-    avisoRep.value = `${l.reduce((n, r) => n + r.saem.length, 0)} cópia(s) apagada(s)`;
-  } catch (e) { avisoRep.value = `Não deu p/ apagar: ${(e as Error).message}`; }
-  finally { vendoRep.value = false; }
+    await apagarRepetidas(l, (n) => (apagando.value = { feitas: n, total }));
+    avisoRep.value = `Pronto: ${total} cópia(s) apagada(s).`;
+  } catch (e) { erroRep.value = `Não deu p/ apagar: ${(e as Error).message}`; }
+  finally { clearTimeout(t); demorou.value = false; apagando.value = null; }
 }
 </script>
 
@@ -186,9 +194,16 @@ async function limparRepetidas() {
             {{ r.fica.artist }}: {{ r.saem.length }} cópia(s) a apagar, 1 fica</li>
         </ul>
         <p v-else-if="repetidas">Nenhuma repetida.</p>
-        <p v-if="avisoRep">{{ avisoRep }}</p>
-        <button v-if="repetidas?.length" class="btn danger" :disabled="vendoRep" @click="limparRepetidas">Apagar as cópias</button>
-        <button v-else class="btn tonal" :disabled="vendoRep || !acervo.carregou" @click="procurarRepetidas">
+        <div v-if="apagando" role="status">
+          <p>Apagando… {{ apagando.feitas }} de {{ apagando.total }}</p>
+          <progress :value="apagando.feitas || undefined" :max="apagando.total" style="width: 100%"></progress>
+          <p v-if="demorou">As cópias já saíram da lista neste navegador, mas o servidor ainda não confirmou.
+            Deixe esta aba aberta e confira a internet.</p>
+        </div>
+        <p v-if="avisoRep" class="ok" role="status">✓ {{ avisoRep }}</p>
+        <p v-if="erroRep" class="error" role="alert">⚠ {{ erroRep }}</p>
+        <button v-if="repetidas?.length" class="btn danger" @click="limparRepetidas">Apagar as cópias</button>
+        <button v-else-if="!apagando" class="btn tonal" :disabled="vendoRep || !acervo.carregou" @click="procurarRepetidas">
           {{ vendoRep ? 'Procurando…' : 'Procurar repetidas' }}</button>
       </section>
       <section class="card">
