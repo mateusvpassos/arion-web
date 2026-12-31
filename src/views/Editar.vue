@@ -77,6 +77,7 @@ function desfazer() {
   const t = historico.value.pop();
   if (t === undefined) return;
   desfazendo = true;
+  digitando.value = null;
   texto.value = t;
   if (modo.value === 'acordes') secs.value = secoesDe(t);
   nextTick(() => (desfazendo = false));
@@ -97,12 +98,39 @@ function setModo(m: 'texto' | 'acordes') {
 }
 // toda mudança no visual vira texto (é o texto que salva)
 function mudou() {
+  digitando.value = null;
   clearTimeout(rajada); rajada = 0;
   texto.value = gerar(secs.value);
 }
 
-// digitando a letra: agrupa no desfazer como no modo texto
-const mudouLetra = () => { texto.value = gerar(secs.value); };
+// Acorde depois do fim da letra: a letra ganha espaços até ele (é assim que o
+// app e o texto guardam). Na tela os espaços não aparecem no campo.
+function ajustar(l: SongLine) {
+  l.lyric = l.lyric.trimEnd().padEnd(Math.max(0, ...l.chords.map((c) => c.idx)));
+}
+// o que está no campo enquanto se digita (com o espaço do fim, se houver)
+const digitando = ref<{ si: number; li: number; v: string } | null>(null);
+const letraDe = (l: SongLine, si: number, li: number) =>
+  (digitando.value?.si === si && digitando.value.li === li ? digitando.value.v : l.lyric.trimEnd());
+// digitando a letra: os acordes andam junto com a sílaba deles.
+// Agrupa no desfazer como no modo texto.
+function digitouLetra(e: Event, si: number, li: number) {
+  const el = e.target as HTMLInputElement, l = secs.value[si].lines[li];
+  const antes = letraDe(l, si, li), v = el.value;
+  // o que saiu (ini..fimA) e o que entrou (ini..fimV), pela posição do cursor
+  const fimV = el.selectionStart ?? v.length;
+  const fimA = Math.max(0, antes.length - (v.length - fimV));
+  let ini = 0;
+  while (ini < Math.min(fimA, fimV) && antes[ini] === v[ini]) ini++;
+  for (const c of l.chords) {
+    if (c.idx < ini || fimA >= antes.length && c.idx >= fimA) continue; // no fim da letra nada anda
+    c.idx = c.idx >= fimA ? c.idx + fimV - fimA : ini;
+  }
+  digitando.value = { si, li, v };
+  l.lyric = v;
+  ajustar(l);
+  texto.value = gerar(secs.value);
+}
 
 const PALETA = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Cm', 'Dm', 'Em', 'Fm', 'Gm', 'Am', 'Bm',
   'C7', 'D7', 'E7', 'G7', 'A7', 'B7', 'Cmaj7', 'Dm7', 'Em7', 'Gsus4'];
@@ -128,10 +156,9 @@ const armado = ref('');
 // posição em colunas: a letra é monoespaçada, então 1 caractere = 1ch
 const medida = ref<HTMLElement | null>(null);
 const larguraChar = () => (medida.value ? medida.value.getBoundingClientRect().width / 10 : 9.6);
-function coluna(e: MouseEvent | DragEvent, el: HTMLElement, l: SongLine) {
-  const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - 12; // 12 = padding da linha
-  return Math.max(0, Math.min(l.lyric.length, Math.round(x / larguraChar())));
-}
+/** Coluna (com fração) de um ponto da tela dentro da linha. */
+const colunaEm = (x: number, el: HTMLElement) =>
+  (x - el.getBoundingClientRect().left + el.scrollLeft - 12) / larguraChar(); // 12 = padding da linha
 
 // acordes sem encostar um no outro (empurra p/ direita), em ch
 function posicoes(l: SongLine): Map<Chord, number> {
@@ -145,31 +172,107 @@ function posicoes(l: SongLine): Map<Chord, number> {
   return m;
 }
 
-interface Arrasto { sym: string; si?: number; li?: number; ci?: number }
-let arrasto: Arrasto | null = null;
-const sobre = ref('');
-function pegar(e: DragEvent, a: Arrasto) {
-  arrasto = a;
-  e.dataTransfer?.setData('text/plain', a.sym);
-  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+// ---- arrastar (mouse, dedo ou caneta) ----
+// O arrastar do HTML não existe no toque; com pointer events é um só p/ todos.
+interface Arrasto { sym: string; de?: { si: number; li: number; ci: number } }
+const arrasto = ref<(Arrasto & { x: number; y: number }) | null>(null);
+const alvo = ref<{ si: number; li: number; col: number } | null>(null);
+let pego: (Arrasto & { id: number; x0: number; y0: number; x: number; y: number; dx: number; sobe: number; saiu?: boolean }) | null = null;
+let arrastou = false, quadro = 0;
+
+function pegar(e: PointerEvent, a: Arrasto) {
+  if (e.button !== 0 || pego) return;
+  arrastou = false;
+  const el = e.currentTarget as HTMLElement;
+  // acorde já posto: guarda onde foi pego, p/ não pular ao começar
+  const dx = a.de ? e.clientX - el.getBoundingClientRect().left - 1 : larguraChar() / 2;
+  // no toque o alvo fica acima do dedo, senão ele tapa a letra
+  pego = { ...a, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, dx, sobe: e.pointerType === 'mouse' ? 0 : 36 };
+  el.setPointerCapture(e.pointerId);
 }
-function soltar(e: DragEvent, si: number, li: number) {
-  sobre.value = '';
-  const a = arrasto;
-  arrasto = null;
-  if (!a) return;
-  const l = secs.value[si].lines[li];
-  const idx = coluna(e, e.currentTarget as HTMLElement, l);
-  if (a.si !== undefined) secs.value[a.si].lines[a.li!].chords.splice(a.ci!, 1);
-  l.chords.push({ sym: a.sym, idx });
+function mover(e: PointerEvent) {
+  if (!pego || e.pointerId !== pego.id) return;
+  pego.x = e.clientX;
+  pego.y = e.clientY;
+  if (!arrasto.value) {
+    if (Math.hypot(pego.x - pego.x0, pego.y - pego.y0) < 7) return;
+    arrastou = true;
+    armado.value = '';
+    quadro = requestAnimationFrame(rolarNaBorda);
+  }
+  mirar();
+}
+function mirar() {
+  if (!pego) return;
+  const y = pego.y - pego.sobe;
+  arrasto.value = { sym: pego.sym, de: pego.de, x: pego.x, y };
+  const el = document.elementFromPoint(pego.x, y)?.closest<HTMLElement>('.vl');
+  alvo.value = el ? {
+    si: Number(el.dataset.si), li: Number(el.dataset.li),
+    col: Math.max(0, Math.round(colunaEm(pego.x - pego.dx, el))),
+  } : null;
+}
+// perto da borda: rola a página (ou a linha comprida) p/ alcançar o resto
+function rolarNaBorda() {
+  if (!pego || !arrasto.value) return;
+  const y = pego.y - pego.sobe, fundo = window.innerHeight - 90;
+  const borda = y < 90 ? -8 : y > fundo - 40 && y < fundo ? 8 : 0;
+  // quem sai da paleta passa pela borda de baixo: só vale depois de sair dela
+  if (!borda && y < fundo) pego.saiu = true;
+  if (borda && pego.saiu) window.scrollBy(0, borda);
+  const el = document.elementFromPoint(pego.x, y)?.closest<HTMLElement>('.vl');
+  if (el) {
+    const r = el.getBoundingClientRect();
+    if (pego.x > r.right - 28 && el.scrollLeft < el.scrollWidth - el.clientWidth - 1) el.scrollLeft += 5;
+    else if (pego.x < r.left + 28 && el.scrollLeft > 0) el.scrollLeft -= 5;
+  }
+  mirar();
+  quadro = requestAnimationFrame(rolarNaBorda);
+}
+function largar() {
+  cancelAnimationFrame(quadro);
+  pego = null;
+  arrasto.value = alvo.value = null;
+}
+function soltar(e: PointerEvent) {
+  if (!pego || e.pointerId !== pego.id) return;
+  const a = arrasto.value, t = alvo.value;
+  largar();
+  if (!a || !t) return; // fora de uma linha: fica como estava
+  const l = secs.value[t.si].lines[t.li];
+  if (a.de) {
+    const o = secs.value[a.de.si].lines[a.de.li];
+    o.chords.splice(a.de.ci, 1);
+    ajustar(o);
+  }
+  l.chords.push({ sym: a.sym, idx: t.col });
+  ajustar(l);
   mudou();
 }
+const escArrasto = (e: KeyboardEvent) => { if (e.key === 'Escape' && pego) largar(); };
+onMounted(() => document.addEventListener('keydown', escArrasto));
+onUnmounted(() => { largar(); document.removeEventListener('keydown', escArrasto); });
+
 function cliqueLinha(e: MouseEvent, si: number, li: number) {
   if (!armado.value) return;
   e.preventDefault();
   const l = secs.value[si].lines[li];
-  l.chords.push({ sym: armado.value, idx: coluna(e, e.currentTarget as HTMLElement, l) });
+  // a letra debaixo do dedo, não a mais próxima da borda
+  const idx = Math.max(0, Math.floor(colunaEm(e.clientX, e.currentTarget as HTMLElement)));
+  const ja = l.chords.find((c) => c.idx === idx);
+  if (ja) ja.sym = armado.value; // outro acorde na mesma letra: troca
+  else l.chords.push({ sym: armado.value, idx });
+  ajustar(l);
   mudou();
+}
+function cliqueAcorde(si: number, li: number, ci: number) {
+  if (arrastou) { arrastou = false; return; } // o clique que vem depois de arrastar
+  if (armado.value) { secs.value[si].lines[li].chords[ci].sym = armado.value; mudou(); return; }
+  editando.value = { si, li, ci };
+}
+function cliquePaleta(c: string) {
+  if (arrastou) { arrastou = false; return; }
+  armado.value = armado.value === c ? '' : c;
 }
 
 const editando = ref<{ si: number; li: number; ci: number } | null>(null);
@@ -181,7 +284,9 @@ function salvarAcorde(v: string) {
 function apagarAcorde() {
   const e = editando.value!;
   editando.value = null;
-  secs.value[e.si].lines[e.li].chords.splice(e.ci, 1);
+  const l = secs.value[e.si].lines[e.li];
+  l.chords.splice(e.ci, 1);
+  ajustar(l);
   mudou();
 }
 
@@ -374,7 +479,7 @@ async function enviar(nota: string) {
       <input ref="arquivoImg" type="file" accept="image/*" hidden @change="escolheuImagem" />
       <button class="icon-btn" title="Buscar letra" aria-label="Buscar letra" @click="abrirBuscaLetra"><span aria-hidden="true" class="ms">lyrics</span></button>
       <button class="icon-btn" title="Copiar como texto" aria-label="Copiar como texto" @click="copiar"><span aria-hidden="true" class="ms">content_copy</span></button>
-      <button class="btn text" @click="voltar">Cancelar</button>
+      <button class="btn text cancelar" @click="voltar">Cancelar</button>
       <button class="btn" @click="salvar">
         <span aria-hidden="true" class="ms">{{ sugestao ? 'outgoing_mail' : 'check' }}</span>{{ sugestao ? 'Enviar sugestão' : 'Salvar' }}
       </button>
@@ -439,8 +544,8 @@ async function enviar(nota: string) {
 
       <template v-else>
         <p class="faint dica">
-          Arraste um acorde da paleta (ou clique nele e depois na sílaba) p/ colocar. Arraste um acorde da
-          cifra p/ mover; clique nele p/ trocar ou excluir. A letra dá p/ editar direto.
+          Toque num acorde da paleta e depois na sílaba, ou arraste ele até lá. Vale também depois do fim da
+          letra. Arraste um acorde da cifra p/ mover; toque nele p/ trocar ou excluir. A letra dá p/ editar direto.
         </p>
         <span ref="medida" class="medida">MMMMMMMMMM</span>
         <div v-for="(sec, si) in secs" :key="si" class="card secao">
@@ -459,17 +564,20 @@ async function enviar(nota: string) {
               </div>
             </div>
           </div>
-          <div v-for="(l, li) in sec.lines" :key="li" class="vl" :class="{ sobre: sobre === `${si}.${li}`, armado }"
-            @dragover.prevent="sobre = `${si}.${li}`" @dragleave="sobre = ''" @drop.prevent="soltar($event, si, li)"
-            @click="cliqueLinha($event, si, li)">
+          <div v-for="(l, li) in sec.lines" :key="li" class="vl" :class="{ sobre: alvo?.si === si && alvo.li === li, armado }"
+            :data-si="si" :data-li="li" @click="cliqueLinha($event, si, li)">
             <div class="vac">
+              <span v-if="alvo?.si === si && alvo.li === li" class="mira" :style="{ left: alvo.col + 'ch' }"></span>
               <span v-for="[c, x] in posicoes(l)" :key="l.chords.indexOf(c) + c.sym" class="vch" :style="{ left: x + 'ch' }"
-                draggable="true" title="Arraste p/ mover; clique p/ trocar"
-                @dragstart="pegar($event, { sym: c.sym, si, li, ci: l.chords.indexOf(c) })"
-                @click.stop="editando = { si, li, ci: l.chords.indexOf(c) }">{{ c.sym }}</span>
+                :class="{ saindo: arrasto?.de?.si === si && arrasto.de.li === li && arrasto.de.ci === l.chords.indexOf(c) }"
+                title="Arraste p/ mover; clique p/ trocar"
+                @pointerdown="pegar($event, { sym: c.sym, de: { si, li, ci: l.chords.indexOf(c) } })"
+                @pointermove="mover" @pointerup="soltar" @pointercancel="largar"
+                @click.stop="cliqueAcorde(si, li, l.chords.indexOf(c))">{{ c.sym }}</span>
             </div>
-            <input v-model="l.lyric" class="vletra" spellcheck="false" placeholder="(só acordes)"
-              :style="{ width: `max(100%, ${l.lyric.length + 2}ch)` }" :readonly="!!armado" @input="mudouLetra" />
+            <input :value="letraDe(l, si, li)" class="vletra" spellcheck="false" placeholder="(só acordes)"
+              :style="{ width: `max(100%, ${l.lyric.length + 2}ch)` }" :readonly="!!armado"
+              @input="digitouLetra($event, si, li)" @blur="digitando = null" />
           </div>
           <button class="btn text" @click="sec.lines.push({ lyric: '', chords: [] }); mudou()">
             <span aria-hidden="true" class="ms">add</span>linha</button>
@@ -479,12 +587,14 @@ async function enviar(nota: string) {
         <div class="paleta">
           <span class="plbl">Acordes</span>
           <div class="pchips">
-            <button v-for="c in paleta" :key="c" class="chip pc" :class="{ on: armado === c, tom: doTom.has(c) }" draggable="true"
-              @dragstart="pegar($event, { sym: c })" @click="armado = armado === c ? '' : c">{{ c }}</button>
+            <button v-for="c in paleta" :key="c" class="chip pc" :class="{ on: armado === c, tom: doTom.has(c) }"
+              @pointerdown="pegar($event, { sym: c })" @pointermove="mover" @pointerup="soltar" @pointercancel="largar"
+              @click="cliquePaleta(c)">{{ c }}</button>
             <button class="chip" title="Outro acorde" @click="novoAcorde = true"><span aria-hidden="true" class="ms">add</span></button>
           </div>
           <button v-if="armado" class="btn text" @click="armado = ''">Soltar {{ armado }}</button>
         </div>
+        <div v-if="arrasto" class="voando" :style="{ left: arrasto.x + 'px', top: arrasto.y + 'px' }">{{ arrasto.sym }}</div>
       </template>
     </div>
     <Prompt v-if="descartar" titulo="Sair sem salvar?" texto="O que você mudou nesta cifra vai se perder."
@@ -581,6 +691,26 @@ textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-hei
   border-radius: 4px; padding: 0 1px; margin-left: -1px;
 }
 .vch:hover { background: var(--chip); }
+.vch, .pc { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.vch { touch-action: none; }
+.vch.saindo { opacity: .35; }
+/* a paleta rola de lado com o dedo; p/ cima, o acorde sai arrastado */
+.pc { touch-action: pan-x; }
+.mira {
+  position: absolute; top: 0; width: 1ch; height: calc(100% + 1.25em); pointer-events: none;
+  background: var(--accent-soft); border-left: 2px solid var(--accent);
+}
+.voando {
+  position: fixed; z-index: 70; pointer-events: none; transform: translate(-50%, calc(-100% - 14px));
+  padding: 4px 10px; border-radius: 8px; background: var(--accent); color: var(--on-accent);
+  font: 700 16px var(--mono); box-shadow: var(--shadow);
+}
+/* dedo: linha de acordes mais alta e acorde com área de toque maior */
+@media (pointer: coarse) {
+  .vac { height: 32px; }
+  .vch { line-height: 32px; }
+  .vl:not(.armado) .vch::after { content: ''; position: absolute; inset: 0 -7px; }
+}
 .vletra {
   display: block; width: 100%; font-family: var(--mono); font-size: 16px; padding: 0; border: 0;
   border-radius: 0; background: transparent; line-height: 1.25; letter-spacing: 0;
@@ -604,5 +734,7 @@ textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-hei
 .pc { color: var(--chord); font-weight: 700; cursor: grab; }
 .pc.on { color: #fff; }
 .del { margin-top: 12px; }
+/* celular: a barra estourava a largura e a tela inteira ficava torta (a seta já cancela) */
+@media (max-width: 600px) { .cancelar { display: none; } }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
 </style>
