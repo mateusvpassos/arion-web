@@ -79,6 +79,8 @@ export function nomeDe(email: string): string {
 }
 
 const naNuvem = { songs: new Set<string>(), sets: new Set<string>() };
+/** repertórios gravados aqui que o Firestore ainda não devolveu */
+const recentes = new Map<string, Setlist>();
 const ultima = new Map<string, Song>(); // última versão vinda da nuvem (p/ resumo da mudança)
 let subs: Unsubscribe[] = [];
 let subGrupos: Unsubscribe | null = null;
@@ -460,7 +462,12 @@ function abrirGrupo(g: Grupo, retentativa = false) {
     const vivos: Setlist[] = [];
     for (const d of q.docs) {
       naNuvem.sets.add(d.id);
-      if (!d.data().apagada) vivos.push(setlistFromRaw(d.data() as RawSetlist));
+      if (d.data().apagada) continue;
+      const sl = setlistFromRaw(d.data() as RawSetlist), meu = recentes.get(d.id);
+      // aviso atrasado de uma gravação anterior à última feita aqui
+      if (meu && d.metadata.hasPendingWrites && sl.updatedAt < meu.updatedAt) { vivos.push(meu); continue; }
+      recentes.delete(d.id);
+      vivos.push(sl);
     }
     cloud.setlists = vivos;
     cloud.carregouSets = true;
@@ -508,6 +515,7 @@ function pararGrupo() {
   cloud.confianca = {};
   naNuvem.songs.clear();
   naNuvem.sets.clear();
+  recentes.clear();
   ultima.clear();
   cloud.carregou = false;
   cloud.carregouSets = false;
@@ -581,6 +589,11 @@ export function putSetlist(sl: Setlist, msg: Msg = null) {
     updatedAt: new Date().toISOString(),
   };
   naNuvem.sets.add(sl.id);
+  // já vale aqui: tocar rápido em duas músicas partia da lista velha e a
+  // primeira sumia do repertório
+  recentes.set(sl.id, out);
+  const i = cloud.setlists.findIndex((x) => x.id === sl.id);
+  if (i >= 0) cloud.setlists[i] = out;
   acompanhar(setDoc(doc(col('repertorios'), sl.id), { ...setlistToRaw(out), apagada: false }), msg);
 }
 
