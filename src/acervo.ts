@@ -10,9 +10,10 @@ import { db } from './firebase';
 import { cloud, eu, type Sugestao, type Versao } from './cloud';
 import type { Song, RawSong } from './types';
 import { songFromRaw, songToRaw } from './types';
-import { podeEditar as pode, resumoMudancas } from './core';
+import { fold, podeEditar as pode, resumoMudancas } from './core';
 import { uid } from './chordEngine';
 import { acompanhar, emLote, type Msg } from './avisos';
+import { acharRepetida, conteudo, mesmoConteudo } from './validar';
 import * as be from './backend';
 
 export const acervo = reactive({
@@ -216,6 +217,13 @@ export function salvarA(s: Song, acao?: string, msg?: Msg) {
 
 /** Publica uma música da biblioteca no acervo; a cópia passa a apontar p/ ela. */
 export function publicar(local: Song, nomeVersao = '', obra = '', msg?: Msg): Song {
+  // trava: a mesma pessoa não põe a mesma música duas vezes; liga à que já está lá
+  const ja = !obra && Object.values(acervo.musicas).find((s) =>
+    s.dono === eu.value && !s.obra && mesmoConteudo(s, { ...local, nomeVersao, editores: s.editores }));
+  if (ja) {
+    be.salvarCampos(local, { baseId: ja.id, baseRev: ja.versao });
+    return ja;
+  }
   const id = acervo.musicas[local.id] || obra ? uid() : local.id;
   const v = salvarA({
     ...limpa(local), id, obra: obra && obra !== id ? obra : '', nomeVersao,
@@ -227,6 +235,16 @@ export function publicar(local: Song, nomeVersao = '', obra = '', msg?: Msg): So
   be.salvarCampos(local, { baseId: id, baseRev: v.versao });
   return v;
 }
+
+/** Já tenho esta música (mesmo título e artista)? Olha a biblioteca e o acervo. */
+export const minhaRepetida = (x: Song) => acharRepetida(x, [
+  ...be.songs.value.filter((s) => !s.dono || s.dono === eu.value),
+  ...Object.values(acervo.musicas).filter((s) => s.dono === eu.value),
+]);
+
+/** A obra já tem versão com este nome? */
+export const temVersaoChamada = (obra: string, nome: string) =>
+  (obras.value[obra] ?? []).some((v) => fold(rotulo(v).trim()) === fold(nome.trim()));
 
 export function novaVersao(base: Song, nomeVersao: string): Song {
   return salvarA({
@@ -351,10 +369,6 @@ export function setEditoresA(s: Song, emails: string[]) {
 // ---------------- repetidas ----------------
 
 export interface Repetida { fica: Song; saem: Song[] }
-
-// tudo que o músico vê tem de ser igual p/ contar como repetida
-const conteudo = (s: Song) => JSON.stringify([s.title, s.artist, s.key, s.capo, s.bpm, s.notes, s.tags,
-  s.tempos, s.momentos, s.nomeVersao, s.editores, songToRaw(s).sections]);
 
 /** Músicas MINHAS no acervo, idênticas e nunca editadas depois de publicadas.
  *  Fica a que alguma cópia minha (em qualquer grupo) usa; na dúvida, a mais
