@@ -89,10 +89,35 @@ async function copiar() {
 }
 
 // ---- modo Acordes ----
-const modo = ref<'texto' | 'acordes'>('texto');
-const secs = ref<Section[]>([]);
+const modo = ref<'texto' | 'acordes'>('acordes');
+const secs = ref<Section[]>(secoesDe(texto.value));
+// sem cifra ainda: a tela começa pelo campo de colar
+const vazio = computed(() => modo.value === 'acordes' && !secs.value.length);
+const colado = ref('');
+/** O que foi colado/digitado no campo vira a cifra, na mesma tela. */
+function usarColado() {
+  const t = colado.value;
+  if (!t.trim()) return;
+  colado.value = '';
+  aplicarMeta(t);
+  let l = importText(t);
+  // só letra, sem nome de parte: cada estrofe vira uma parte (e o que repete,
+  // refrão), p/ dar p/ copiar os acordes de uma p/ outra
+  if (l.every((x) => !x.name && !temAcordes(x)))
+    l = paraSecoes(l.flatMap((x) => x.lines.map((y) => y.lyric)).join('\n'));
+  secs.value = l;
+  acharTom(l);
+  mudou();
+}
+function aoColarTexto() {
+  // depois que o navegador puser o texto no campo; uma linha só pode ser o começo
+  setTimeout(() => { if (colado.value.trim().includes('\n')) usarColado(); });
+}
 function setModo(m: 'texto' | 'acordes') {
-  if (m === 'acordes') secs.value = secoesDe(texto.value);
+  usarColado();
+  if (m === modo.value) return;
+  // "Tom: G" e afins somem do texto ao virar cifra: guarda nos campos antes
+  if (m === 'acordes') { aplicarMeta(texto.value); secs.value = secoesDe(texto.value); acharTom(secs.value); }
   modo.value = m;
   armado.value = '';
 }
@@ -130,6 +155,66 @@ function digitouLetra(e: Event, si: number, li: number) {
   l.lyric = v;
   ajustar(l);
   texto.value = gerar(secs.value);
+}
+
+// ---- escrever a letra aqui mesmo: Enter parte a linha, Apagar no começo junta ----
+function irPara(si: number, li: number, pos: number) {
+  nextTick(() => {
+    const el = document.querySelector<HTMLInputElement>(`.vl[data-si="${si}"][data-li="${li}"] input`);
+    el?.focus();
+    el?.setSelectionRange(pos, pos);
+  });
+}
+function teclaLetra(e: KeyboardEvent, si: number, li: number) {
+  if (e.isComposing || armado.value) return;
+  const el = e.target as HTMLInputElement, ls = secs.value[si].lines, l = ls[li];
+  const v = letraDe(l, si, li), ini = el.selectionStart ?? v.length, fim = el.selectionEnd ?? ini;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    // no fim da letra os acordes que passam dela ficam na linha de cima
+    const vao = fim >= v.length ? [] : l.chords.filter((c) => c.idx >= fim);
+    const nova: SongLine = { lyric: v.slice(fim), chords: vao.map((c) => ({ sym: c.sym, idx: c.idx - fim })) };
+    l.chords = l.chords.filter((c) => !vao.includes(c));
+    for (const c of l.chords) if (c.idx > ini && c.idx < fim) c.idx = ini;
+    l.lyric = v.slice(0, ini);
+    ajustar(l);
+    ajustar(nova);
+    ls.splice(li + 1, 0, nova);
+    mudou();
+    irPara(si, li + 1, 0);
+  } else if (e.key === 'Backspace' && ini === 0 && fim === 0 && li > 0) {
+    e.preventDefault();
+    const cima = ls[li - 1], ate = cima.lyric.trimEnd().length;
+    for (const c of l.chords) cima.chords.push({ sym: c.sym, idx: c.idx + ate });
+    cima.lyric = cima.lyric.trimEnd() + v;
+    ajustar(cima);
+    ls.splice(li, 1);
+    mudou();
+    irPara(si, li - 1, ate);
+  } else if (e.key === 'ArrowUp' && li > 0) {
+    e.preventDefault();
+    irPara(si, li - 1, ini);
+  } else if (e.key === 'ArrowDown' && li < ls.length - 1) {
+    e.preventDefault();
+    irPara(si, li + 1, ini);
+  }
+}
+/** Colar várias linhas dentro da cifra: entram ali, com os acordes delas. */
+function colarNaLinha(e: ClipboardEvent, si: number, li: number) {
+  const t = e.clipboardData?.getData('text/plain') ?? '';
+  if (!t.trim().includes('\n')) return; // uma linha: o campo cuida
+  e.preventDefault();
+  const novas = importText(t), ls = secs.value[si].lines, l = ls[li];
+  if (!novas.length) return;
+  const juntas = novas[0].name ? [] : novas.shift()!.lines;
+  const vazia = !l.lyric.trim() && !l.chords.length && juntas.length;
+  ls.splice(vazia ? li : li + 1, vazia ? 1 : 0, ...juntas);
+  secs.value.splice(si + 1, 0, ...novas);
+  mudou();
+}
+function tirarLinha(si: number, li: number) {
+  secs.value[si].lines.splice(li, 1);
+  mudou();
 }
 
 const PALETA = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Cm', 'Dm', 'Em', 'Fm', 'Gm', 'Am', 'Bm',
@@ -413,7 +498,7 @@ function usarLetra(l: LetraAchada) {
 }
 
 // ---- sair sem salvar: pergunta antes de jogar a cifra fora ----
-const retrato = () => JSON.stringify([s.value, texto.value]);
+const retrato = () => JSON.stringify([s.value, texto.value, colado.value]);
 const inicial = retrato();
 const descartar = ref(false);
 let podeSair = false;
@@ -429,19 +514,28 @@ function sairSemSalvar() {
   voltar();
 }
 
-function montar(): Song {
+function aplicarMeta(t: string) {
   const x = s.value!;
-  x.sections = secoesDe(texto.value);
   // "Tom: G", "Capo 2", {title: ...} no texto colado preenchem os campos
-  const meta = detectMeta(texto.value);
+  const meta = detectMeta(t);
   if (meta.title && (!x.title.trim() || x.title === 'Nova música')) x.title = meta.title;
   if (meta.artist && !x.artist.trim()) x.artist = meta.artist;
   if (meta.capo !== undefined) x.capo = meta.capo;
   if (meta.key) x.key = meta.key;
-  else if (!x.key.trim() || x.key.trim() === 'C') {
-    const k = suggestKey(x.sections);
-    if (k) x.key = k;
-  }
+}
+function acharTom(l: Section[]) {
+  const x = s.value!;
+  if (x.key.trim() && x.key.trim() !== 'C') return;
+  const k = suggestKey(l);
+  if (k) x.key = k;
+}
+
+function montar(): Song {
+  usarColado();
+  const x = s.value!;
+  aplicarMeta(texto.value);
+  x.sections = secoesDe(texto.value);
+  acharTom(x.sections);
   x.title = x.title.trim() || 'Sem título';
   return x;
 }
@@ -525,7 +619,7 @@ async function enviar(nota: string) {
 
       <div class="modos">
         <button class="seg" :class="{ on: modo === 'acordes' }" @click="setModo('acordes')">
-          <span aria-hidden="true" class="ms">piano</span>Acordes</button>
+          <span aria-hidden="true" class="ms">piano</span>Letra e acordes</button>
         <button class="seg" :class="{ on: modo === 'texto' }" @click="setModo('texto')">
           <span aria-hidden="true" class="ms">notes</span>Texto</button>
       </div>
@@ -545,10 +639,24 @@ async function enviar(nota: string) {
         </div>
       </template>
 
+      <div v-else-if="vazio" class="card comeco">
+        <textarea v-model="colado" class="colar" spellcheck="false" aria-label="Letra ou cifra"
+          placeholder="Cole aqui a letra ou a cifra inteira (do Cifra Club, por exemplo), ou escreva a letra." @paste="aoColarTexto"></textarea>
+        <div class="linha">
+          <button v-if="colado.trim()" class="btn" @click="usarColado">
+            <span aria-hidden="true" class="ms">piano</span>Pôr os acordes</button>
+          <template v-else>
+            <button class="btn tonal" @click="abrirBuscaLetra"><span aria-hidden="true" class="ms">lyrics</span>Buscar letra</button>
+            <button class="btn tonal" :disabled="lendoImagem !== null" @click="arquivoImg?.click()">
+              <span aria-hidden="true" class="ms">document_scanner</span>Ler de uma imagem</button>
+          </template>
+        </div>
+      </div>
+
       <template v-else>
         <p class="faint dica">
           Toque num acorde da paleta e depois na sílaba, ou arraste ele até lá. Vale também depois do fim da
-          letra. Arraste um acorde da cifra p/ mover; toque nele p/ trocar ou excluir. A letra dá p/ editar direto.
+          letra. Arraste um acorde da cifra p/ mover; toque nele p/ trocar ou excluir. Na letra, dá p/ escrever, colar e quebrar linha com Enter.
         </p>
         <span ref="medida" class="medida">MMMMMMMMMM</span>
         <div v-for="(sec, si) in secs" :key="si" class="card secao">
@@ -578,9 +686,13 @@ async function enviar(nota: string) {
                 @pointermove="mover" @pointerup="soltar" @pointercancel="largar"
                 @click.stop="cliqueAcorde(si, li, l.chords.indexOf(c))">{{ c.sym }}</span>
             </div>
-            <input :value="letraDe(l, si, li)" class="vletra" spellcheck="false" placeholder="(só acordes)"
+            <input :value="letraDe(l, si, li)" class="vletra" spellcheck="false" :placeholder="l.chords.length ? '(só acordes)' : '(linha vazia)'"
               :style="{ width: `max(100%, ${l.lyric.length + 2}ch)` }" :readonly="!!armado"
-              @input="digitouLetra($event, si, li)" @blur="digitando = null" />
+              @input="digitouLetra($event, si, li)" @blur="digitando = null"
+              @keydown="teclaLetra($event, si, li)" @paste="colarNaLinha($event, si, li)" />
+            <button v-if="!l.lyric.trim() && !l.chords.length && sec.lines.length > 1 && !armado" class="icon-btn tira"
+              title="Tirar linha vazia" aria-label="Tirar linha vazia" @click.stop="tirarLinha(si, li)">
+              <span aria-hidden="true" class="ms">close</span></button>
           </div>
           <button class="btn text" @click="sec.lines.push({ lyric: '', chords: [] }); mudou()">
             <span aria-hidden="true" class="ms">add</span>linha</button>
@@ -688,6 +800,10 @@ textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-hei
 .vl.sobre { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .vl.armado { cursor: crosshair; }
 .vl.armado .vletra { cursor: crosshair; }
+.vl { position: relative; }
+.tira { position: absolute; right: 4px; bottom: 0; width: 32px; height: 32px; }
+.comeco { display: flex; flex-direction: column; gap: 12px; }
+.colar { min-height: 38vh; }
 .vac { position: relative; height: 22px; white-space: pre; }
 .vch {
   position: absolute; top: 0; color: var(--chord); font-weight: 700; cursor: grab; line-height: 22px;
