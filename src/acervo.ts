@@ -360,16 +360,21 @@ export async function acharRepetidas(): Promise<Repetida[]> {
   }).filter((r) => r.saem.length);
 }
 
-/** Marca como apagada (o documento continua na nuvem, dá p/ recuperar). */
-export async function apagarRepetidas(l: Repetida[]) {
-  if (!db || !cloud.user) return;
+/** Marca como apagada (o documento continua na nuvem, dá p/ recuperar).
+ *  Some da lista na hora; [feitas] conta o que o servidor já confirmou. */
+export async function apagarRepetidas(l: Repetida[], feitas: (n: number) => void) {
+  if (!db || !cloud.user) throw new Error('entre na sua conta de novo');
   const ids = l.flatMap((r) => r.saem.map((s) => s.id));
-  for (let i = 0; i < ids.length; i += 400) {
+  let n = 0;
+  const lotes: Promise<void>[] = [];
+  for (let i = 0; i < ids.length; i += 20) {
+    const lote = ids.slice(i, i + 20);
     const b = writeBatch(db);
-    for (const id of ids.slice(i, i + 400))
+    for (const id of lote)
       b.update(doc(db, 'acervo', id), {
         apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user.nome, updatedAt: new Date().toISOString(),
       });
-    await b.commit();
+    lotes.push(b.commit().then(() => feitas(n += lote.length)));
   }
+  await Promise.all(lotes);
 }
