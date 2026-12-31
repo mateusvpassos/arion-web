@@ -202,11 +202,14 @@ function mover(e: PointerEvent) {
   }
   mirar();
 }
+// no celular o dedo na beirada da tela passa da linha: vale a linha ao lado
+const linhaEm = (x: number, y: number) => document
+  .elementFromPoint(Math.max(30, Math.min(window.innerWidth - 30, x)), y)?.closest<HTMLElement>('.vl');
 function mirar() {
   if (!pego) return;
   const y = pego.y - pego.sobe;
   arrasto.value = { sym: pego.sym, de: pego.de, x: pego.x, y };
-  const el = document.elementFromPoint(pego.x, y)?.closest<HTMLElement>('.vl');
+  const el = linhaEm(pego.x, y);
   alvo.value = el ? {
     si: Number(el.dataset.si), li: Number(el.dataset.li),
     col: Math.max(0, Math.round(colunaEm(pego.x - pego.dx, el))),
@@ -220,7 +223,7 @@ function rolarNaBorda() {
   // quem sai da paleta passa pela borda de baixo: só vale depois de sair dela
   if (!borda && y < fundo) pego.saiu = true;
   if (borda && pego.saiu) window.scrollBy(0, borda);
-  const el = document.elementFromPoint(pego.x, y)?.closest<HTMLElement>('.vl');
+  const el = linhaEm(pego.x, y);
   if (el) {
     const r = el.getBoundingClientRect();
     if (pego.x > r.right - 28 && el.scrollLeft < el.scrollWidth - el.clientWidth - 1) el.scrollLeft += 5;
