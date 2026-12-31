@@ -6,6 +6,7 @@ import { cloud, ativa } from './cloud';
 import type { Song, Setlist } from './types';
 import { emptyMeta } from './types';
 import { uid } from './chordEngine';
+import { emLote, type Msg } from './avisos';
 
 export const modoNuvem = ativa;
 export const songs = computed<Song[]>(() => cloud.songs);
@@ -32,8 +33,8 @@ export function rascunhoSong(): Song {
 }
 
 /** false = não gravou (quem chama avisa e não joga a edição fora). */
-export function salvarSong(s: Song): boolean {
-  return nuvem.putSong(s);
+export function salvarSong(s: Song, msg?: Msg): boolean {
+  return nuvem.putSong(s, undefined, msg);
 }
 
 /** Muda campos de ligação (baseId/baseRev) sem contar como edição. */
@@ -43,15 +44,18 @@ export function salvarCampos(s: Song, campos: Partial<Song>) {
 }
 
 export function excluirSong(id: string) {
-  nuvem.deleteSong(id);
-  // tira dos meus repertórios também
-  for (const sl of cloud.setlists)
-    if (sl.songIds.includes(id) && nuvem.podeEditarSetlist(sl))
-      nuvem.putSetlist({ ...sl, songIds: sl.songIds.filter((x) => x !== id) });
+  const t = songById(id)?.title ?? 'Música';
+  emLote({ fazendo: `Excluindo “${t}”…`, feito: `“${t}” foi excluída` }, () => {
+    nuvem.deleteSong(id);
+    // tira dos meus repertórios também
+    for (const sl of cloud.setlists)
+      if (sl.songIds.includes(id) && nuvem.podeEditarSetlist(sl))
+        nuvem.putSetlist({ ...sl, songIds: sl.songIds.filter((x) => x !== id) });
+  });
 }
 
-export function salvarSetlist(sl: Setlist) {
-  nuvem.putSetlist(sl);
+export function salvarSetlist(sl: Setlist, msg: Msg = null) {
+  nuvem.putSetlist(sl, msg);
 }
 
 export function novoSetlist(name: string, date: string | null): Setlist {
@@ -59,7 +63,7 @@ export function novoSetlist(name: string, date: string | null): Setlist {
     id: uid(), name, songIds: [], transpose: {}, moments: {}, date,
     ...emptyMeta(), updatedAt: agora(),
   };
-  nuvem.putSetlist(sl);
+  nuvem.putSetlist(sl, { fazendo: 'Criando o repertório…', feito: `Repertório “${name}” criado` });
   return sl;
 }
 
@@ -72,7 +76,7 @@ export function duplicarSong(s: Song): Song {
     ...JSON.parse(JSON.stringify(s)), id: uid(), title: `${s.title} (cópia)`,
     ...emptyMeta(), versao: 0, baseId: '', baseRev: 0, updatedAt: agora(),
   };
-  salvarSong(c);
+  salvarSong(c, { fazendo: 'Duplicando…', feito: `“${c.title}” foi criada` });
   return c;
 }
 
@@ -81,6 +85,6 @@ export function duplicarSetlist(sl: Setlist): Setlist {
     ...JSON.parse(JSON.stringify(sl)), id: uid(), name: `${sl.name} (cópia)`,
     ...emptyMeta(), updatedAt: agora(),
   };
-  nuvem.putSetlist(c);
+  nuvem.putSetlist(c, { fazendo: 'Duplicando…', feito: `“${c.name}” foi criado` });
   return c;
 }

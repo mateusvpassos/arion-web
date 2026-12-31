@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Grupos: quem você é e a lista dos seus grupos (clicar abre o grupo).
 import { ref } from 'vue';
+import Botao from '../components/Botao.vue';
+import Carregando from '../components/Carregando.vue';
 import AppBar from '../components/AppBar.vue';
 import Prompt from '../components/Prompt.vue';
 import AcessoPendente from '../components/AcessoPendente.vue';
@@ -34,7 +36,7 @@ const base = import.meta.env.BASE_URL;
           <input v-model="nomeTeste" placeholder="Nome (teste)" />
           <button class="btn">Entrar (emulador)</button>
         </form>
-        <button v-else class="btn" @click="entrar"><span aria-hidden="true" class="ms">account_circle</span>Entrar com Google</button>
+        <Botao v-else icone="account_circle" :acao="entrar">Entrar com Google</Botao>
         <p class="faint small">
           Ao entrar você aceita os <a :href="`${base}termos.html`" target="_blank">termos de uso</a> e a
           <a :href="`${base}privacidade.html`" target="_blank">política de privacidade</a>.
@@ -49,7 +51,7 @@ const base = import.meta.env.BASE_URL;
             <div class="nome">{{ cloud.user.nome }}</div>
             <div class="faint">{{ cloud.user.email }}</div>
           </div>
-          <button class="btn text" @click="sair">Sair</button>
+          <Botao class="text" :acao="sair">Sair</Botao>
         </div>
 
         <div v-if="cloud.liberado === false" class="card">
@@ -60,7 +62,7 @@ const base = import.meta.env.BASE_URL;
         <PedidosAcesso v-if="cloud.liberado" />
 
         <template v-if="cloud.liberado !== false">
-          <p v-if="!cloud.grupos.length" class="muted">Preparando a sua biblioteca…</p>
+          <Carregando v-if="!cloud.grupos.length">Preparando a sua biblioteca…</Carregando>
 
           <div v-else class="card">
           <h3 class="section-title"><span aria-hidden="true" class="ms">groups</span>Seus grupos</h3>

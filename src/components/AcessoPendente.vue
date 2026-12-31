@@ -1,7 +1,15 @@
 <script setup lang="ts">
 // Quem entrou mas ainda não foi liberado: pede acesso com um toque (o dono do
 // app libera) ou espera alguém convidar p/ um grupo. Liberado, abre sozinho.
+import Botao from './Botao.vue';
+import { avisar } from '../avisos';
 import { cloud, conferirLiberacao, pedirAcesso, sair } from '../cloud';
+
+async function conferir() {
+  await conferirLiberacao();
+  // liberado: esta tela some sozinha
+  if (cloud.liberado === false) avisar('Ainda não foi liberado');
+}
 </script>
 
 <template>
@@ -13,10 +21,8 @@ import { cloud, conferirLiberacao, pedirAcesso, sair } from '../cloud';
     grupo (pelo e-mail {{ cloud.user?.email }}).
   </p>
   <div class="acoes">
-    <button v-if="cloud.pedi === false" class="btn" @click="pedirAcesso()">
-      <span aria-hidden="true" class="ms">how_to_reg</span>Pedir acesso</button>
-    <button class="btn" :class="{ tonal: cloud.pedi === false }" @click="conferirLiberacao()">
-      <span aria-hidden="true" class="ms">refresh</span>Já fui liberado</button>
+    <Botao v-if="cloud.pedi === false" icone="how_to_reg" :acao="pedirAcesso">Pedir acesso</Botao>
+    <Botao icone="refresh" :class="{ tonal: cloud.pedi === false }" :acao="conferir">Já fui liberado</Botao>
     <!-- entrou com a conta errada: sem isto não havia como trocar -->
     <button class="btn text" @click="sair()"><span aria-hidden="true" class="ms">logout</span>Trocar de conta</button>
   </div>

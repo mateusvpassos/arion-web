@@ -2,6 +2,7 @@
 // O que mudou por último no grupo (quem e quando), mais recente primeiro.
 import { computed } from 'vue';
 import AppBar from '../components/AppBar.vue';
+import Carregando from '../components/Carregando.vue';
 import { abrir } from '../nav';
 import { cloud, nomeDe } from '../cloud';
 import { fmtQuando } from '../core';
@@ -17,7 +18,7 @@ const itens = computed(() => [
     <AppBar titulo="Atividade recente" sub="Última mudança de cada música e repertório" />
     <div class="wrap">
       <ul class="list">
-        <li v-for="x in itens" :key="x.tipo + x.id" class="row"
+        <li v-for="x in itens" :key="x.tipo + x.id" v-clicavel class="row"
           @click="x.tipo === 'musica' ? abrir({ nome: 'versoes', id: x.id }) : abrir({ nome: 'repertorio', id: x.id })">
           <span aria-hidden="true" class="ms ic">{{ x.tipo === 'musica' ? 'music_note' : 'queue_music' }}</span>
           <div class="grow">
@@ -26,7 +27,8 @@ const itens = computed(() => [
           </div>
           <span aria-hidden="true" class="ms faint">chevron_right</span>
         </li>
-        <li v-if="!itens.length" class="empty">Nada ainda.</li>
+        <li v-if="!cloud.carregou"><Carregando /></li>
+        <li v-else-if="!itens.length" class="empty">Nada ainda.</li>
       </ul>
     </div>
   </div>

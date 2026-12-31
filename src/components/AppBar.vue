@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { voltar } from '../nav';
+import { rede } from '../avisos';
 defineProps<{ titulo: string; sub?: string; semVoltar?: boolean }>();
 </script>
 
@@ -11,6 +12,8 @@ defineProps<{ titulo: string; sub?: string; semVoltar?: boolean }>();
       <div class="titulo">{{ titulo }}</div>
       <div v-if="sub || $slots.sub" class="sub"><slot name="sub">{{ sub }}</slot></div>
     </div>
+    <div v-if="rede.fora" class="fora" role="status" title="Sem internet: as mudanças ficam neste navegador e vão para a nuvem quando a conexão voltar">
+      <span aria-hidden="true" class="ms">cloud_off</span><span class="fora-txt">Sem internet</span></div>
     <div class="acoes"><slot /></div>
   </header>
 </template>
@@ -26,4 +29,7 @@ defineProps<{ titulo: string; sub?: string; semVoltar?: boolean }>();
 .titulo { font-size: 17px; font-weight: 650; letter-spacing: -0.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { font-size: 12px; color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acoes { display: flex; align-items: center; gap: 2px; }
+.fora { display: flex; align-items: center; gap: 6px; flex: none; font-size: 12.5px; font-weight: 600; color: var(--warn); }
+.fora .ms { font-size: 19px; }
+@media (max-width: 600px) { .fora-txt { display: none; } }
 </style>

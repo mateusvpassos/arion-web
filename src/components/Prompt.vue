@@ -2,7 +2,7 @@
 // Diálogo simples com um campo (nome, motivo, recado...).
 import { ref, onMounted, onUnmounted } from 'vue';
 
-const props = defineProps<{ titulo: string; texto?: string; valor?: string; dica?: string; ok?: string; semCampo?: boolean }>();
+const props = defineProps<{ titulo: string; texto?: string; valor?: string; dica?: string; ok?: string; cancelar?: string; semCampo?: boolean }>();
 const emit = defineEmits<{ fechar: []; ok: [valor: string] }>();
 const v = ref(props.valor ?? '');
 
@@ -26,7 +26,7 @@ onUnmounted(() => document.removeEventListener('keydown', esc));
       <input v-if="!semCampo" ref="campo" v-model="v" :placeholder="dica" style="width: 100%" />
       <slot />
       <div class="actions">
-        <button type="button" class="btn text" @click="emit('fechar')">Cancelar</button>
+        <button type="button" class="btn text" @click="emit('fechar')">{{ cancelar ?? 'Cancelar' }}</button>
         <button ref="botaoOk" type="submit" class="btn">{{ ok ?? 'OK' }}</button>
       </div>
     </form>

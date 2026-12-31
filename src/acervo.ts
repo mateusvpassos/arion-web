@@ -12,6 +12,7 @@ import type { Song, RawSong } from './types';
 import { songFromRaw, songToRaw } from './types';
 import { podeEditar as pode, resumoMudancas } from './core';
 import { uid } from './chordEngine';
+import { acompanhar, emLote, type Msg } from './avisos';
 import * as be from './backend';
 
 export const acervo = reactive({
@@ -165,7 +166,7 @@ export const souDonoA = (s: Song) => s.dono === eu.value;
 const limpa = (s: Song): Song => JSON.parse(JSON.stringify(s));
 
 /** Grava a versão + uma revisão no histórico, no mesmo lote. */
-export function salvarA(s: Song, acao?: string) {
+export function salvarA(s: Song, acao?: string, msg?: Msg) {
   if (!db || !eu.value) return;
   const antes = ultima.get(s.id);
   const nova = !acervo.musicas[s.id];
@@ -187,17 +188,21 @@ export function salvarA(s: Song, acao?: string) {
   });
   acervo.musicas = { ...acervo.musicas, [out.id]: out };
   ultima.set(out.id, limpa(out));
-  b.commit().catch(falhou);
+  acompanhar(b.commit(), msg === undefined
+    ? { fazendo: `Salvando “${s.title}”…`, feito: `“${s.title}” foi salva no acervo` } : msg);
   return out;
 }
 
 /** Publica uma música da biblioteca no acervo; a cópia passa a apontar p/ ela. */
-export function publicar(local: Song, nomeVersao = '', obra = ''): Song {
+export function publicar(local: Song, nomeVersao = '', obra = '', msg?: Msg): Song {
   const id = acervo.musicas[local.id] || obra ? uid() : local.id;
   const v = salvarA({
     ...limpa(local), id, obra: obra && obra !== id ? obra : '', nomeVersao,
     dono: '', donoNome: '', editores: [], versao: 0, scrollSpeed: 0,
-  }, 'publicou')!;
+  }, 'publicou', msg === undefined ? {
+    fazendo: 'Publicando no acervo…',
+    feito: nomeVersao ? `Versão “${nomeVersao}” publicada no acervo` : `“${local.title}” publicada no acervo`,
+  } : msg)!;
   be.salvarCampos(local, { baseId: id, baseRev: v.versao });
   return v;
 }
@@ -206,7 +211,8 @@ export function novaVersao(base: Song, nomeVersao: string): Song {
   return salvarA({
     ...limpa(base), id: uid(), obra: obraDe(base), nomeVersao,
     dono: '', donoNome: '', editores: [], versao: 0,
-  }, `criou a versão "${nomeVersao}" a partir de "${rotulo(base)}"`)!;
+  }, `criou a versão "${nomeVersao}" a partir de "${rotulo(base)}"`,
+  { fazendo: 'Criando a versão…', feito: `Versão “${nomeVersao}” criada` })!;
 }
 
 // só quem nunca foi publicada: com baseId que ainda não apareceu aqui, foi
@@ -220,7 +226,7 @@ export const naoPublicadas = computed(() => be.songs.value.filter((s) =>
 function publicarSozinha(s: Song) {
   const ja = acervo.musicas[s.id];
   if (ja) be.salvarCampos(s, { baseId: ja.id, baseRev: ja.versao });
-  else publicar(s);
+  else publicar(s, '', '', { calado: `“${s.title}” está nas suas músicas, mas não entrou no acervo` });
 }
 
 // minhas músicas vão sozinhas p/ o acervo (como no app), quando acervo e
@@ -242,7 +248,7 @@ export function puxar(v: Song): Song {
     dono: '', donoNome: '', editores: [], versao: 0, por: '', porNome: '',
     baseId: v.id, baseRev: v.versao,
   };
-  be.salvarSong(c);
+  be.salvarSong(c, { fazendo: `Adicionando “${c.title}”…`, feito: `“${c.title}” está nas suas músicas` });
   return c;
 }
 
@@ -259,7 +265,7 @@ export function atualizarDoAcervo(local: Song) {
     ...limpa(b), id: local.id, dono: local.dono, donoNome: local.donoNome, editores: [...local.editores],
     versao: local.versao, por: local.por, porNome: local.porNome, scrollSpeed: local.scrollSpeed,
     baseId: b.id, baseRev: b.versao,
-  });
+  }, { fazendo: 'Atualizando…', feito: 'Atualizada com a versão do acervo' });
 }
 
 // ---------------- sugestões, revisões, permissões ----------------
@@ -273,28 +279,31 @@ export const minhasA = computed(() => acervo.sugestoes.filter((x) => x.por === e
 
 export async function sugerirA(proposta: Song, nota = '') {
   const atual = acervo.musicas[proposta.id];
-  setDoc(doc(collection(db!, 'acervoSugestoes')), {
+  return acompanhar(setDoc(doc(collection(db!, 'acervoSugestoes')), {
     songId: proposta.id, titulo: `${proposta.title} (${rotulo(atual ?? proposta)})`, song: songToRaw(proposta),
     base: atual?.versao ?? 0, dono: atual?.dono ?? '', por: eu.value, porNome: cloud.user!.nome,
     nota, em: serverTimestamp(), status: 'pendente',
-  }).catch(falhou);
+  }), { fazendo: 'Enviando a sugestão…', feito: 'Sugestão enviada' });
 }
 
 export function aceitarA(x: Sugestao) {
   const a = acervo.musicas[x.songId];
   if (!a || !podeEditarA(a)) return;
+  emLote({ fazendo: 'Aceitando…', feito: 'Sugestão aceita' }, () => {
   salvarA({ ...x.song, id: a.id, obra: a.obra, nomeVersao: a.nomeVersao, dono: a.dono, donoNome: a.donoNome,
     editores: a.editores, versao: a.versao }, `aceitou sugestão de ${x.porNome || x.por}`);
   decidir(x, 'aceita');
+  });
 }
 export const recusarA = (x: Sugestao, motivo = '') => decidir(x, 'recusada', motivo);
 function decidir(x: Sugestao, status: string, motivo = '') {
-  updateDoc(doc(db!, 'acervoSugestoes', x.id), {
+  acompanhar(updateDoc(doc(db!, 'acervoSugestoes', x.id), {
     status, decididoPor: eu.value, decididoPorNome: cloud.user!.nome, decididoEm: serverTimestamp(), motivo,
-  }).catch(falhou);
+  }), { fazendo: 'Recusando…', feito: 'Sugestão recusada' });
 }
 export function cancelarA(x: Sugestao) {
-  updateDoc(doc(db!, 'acervoSugestoes', x.id), { status: 'cancelada', decididoEm: serverTimestamp() }).catch(falhou);
+  acompanhar(updateDoc(doc(db!, 'acervoSugestoes', x.id), { status: 'cancelada', decididoEm: serverTimestamp() }),
+    { fazendo: 'Cancelando…', feito: 'Você desistiu da sugestão' });
 }
 
 export async function revisoesA(id: string): Promise<Versao[]> {
@@ -308,12 +317,14 @@ export async function revisoesA(id: string): Promise<Versao[]> {
 
 export function restaurarA(atual: Song, v: Versao) {
   salvarA({ ...v.song, id: atual.id, obra: atual.obra, nomeVersao: atual.nomeVersao, dono: atual.dono,
-    donoNome: atual.donoNome, editores: atual.editores, versao: atual.versao }, `voltou para a revisão ${v.n}`);
+    donoNome: atual.donoNome, editores: atual.editores, versao: atual.versao }, `voltou para a revisão ${v.n}`,
+  { fazendo: 'Voltando a revisão…', feito: `A música voltou para a revisão ${v.n}` });
 }
 
 export function setEditoresA(s: Song, emails: string[]) {
   if (!souDonoA(s)) return;
-  updateDoc(doc(db!, 'acervo', s.id), { editores: emails }).catch(falhou);
+  acompanhar(updateDoc(doc(db!, 'acervo', s.id), { editores: emails }),
+    { fazendo: 'Salvando…', feito: 'Quem pode editar foi atualizado' });
 }
 
 // ---------------- repetidas ----------------

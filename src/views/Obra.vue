@@ -18,7 +18,6 @@ const v = computed(() => vs.value.find((x) => x.id === sel.value) ?? vs.value[0]
 const copia = computed(() => (v.value ? be.songs.value.find((s) => s.baseId === v.value!.id) : undefined));
 const perm = ref(false);
 const nova = ref(false);
-const aviso = ref('');
 
 function criar(nome: string) {
   nova.value = false;
@@ -26,10 +25,6 @@ function criar(nome: string) {
   const n = novaVersao(v.value, nome);
   sel.value = n.id;
   abrir({ nome: 'editar', id: n.id, acervo: true });
-}
-function puxarAqui() {
-  const c = puxar(v.value!);
-  aviso.value = `“${c.title}” (${rotulo(v.value!)}) está na biblioteca`;
 }
 </script>
 
@@ -59,11 +54,10 @@ function puxarAqui() {
       <ChordChart :song="v" :fonte="prefs.fonte" :letra="prefs.soLetra" />
     </div>
     <footer class="rodape no-print">
-      <p v-if="aviso" class="ok">{{ aviso }}</p>
       <button v-if="copia" class="btn outlined" @click="abrir({ nome: 'musica', id: copia.id })">
         <span aria-hidden="true" class="ms">library_music</span>{{ ativa ? 'Abrir a cópia do grupo' : 'Abrir na biblioteca' }}
       </button>
-      <button v-else-if="be.pronto.value" class="btn" @click="puxarAqui">
+      <button v-else-if="be.pronto.value" class="btn" @click="puxar(v)">
         <span aria-hidden="true" class="ms">library_add</span>
         {{ ativa ? `Puxar esta versão para o grupo ${cloud.grupo!.nome}` : 'Puxar esta versão para a biblioteca' }}
       </button>
@@ -83,5 +77,4 @@ function puxarAqui() {
   border-top: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .rodape .btn { width: min(600px, 100%); }
-.ok { margin: 0; color: var(--ok); }
 </style>

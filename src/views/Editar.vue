@@ -4,10 +4,12 @@
 // Dois modos, como no app: Texto (colar/digitar a cifra) e Acordes (arrastar
 // acordes da paleta p/ cima da sílaba, mover, trocar, organizar seções).
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { avisar, avisarErro } from '../avisos';
+import Carregando from '../components/Carregando.vue';
 import AppBar from '../components/AppBar.vue';
 import ChordChart from '../components/ChordChart.vue';
 import Prompt from '../components/Prompt.vue';
-import { voltar } from '../nav';
+import { voltar, segurarSaida } from '../nav';
 import * as be from '../backend';
 import { sugerir, nomeDe as nomeGrupo } from '../cloud';
 import { acervo, salvarA, sugerirA, podeEditarA, nomeDe as nomeAcervo, rotulo } from '../acervo';
@@ -36,10 +38,7 @@ const tag = ref('');
 const sugestao = computed(() => !props.nova && !!origem &&
   !(props.acervo ? podeEditarA(origem) : be.podeEditarSong(origem)));
 const pedirNota = ref(false);
-const enviado = ref(false);
 const naoSalvou = ref(false);
-const aviso = ref('');
-const avisar = (t: string) => { aviso.value = t; setTimeout(() => (aviso.value = ''), 2500); };
 
 const previa = computed<Song | null>(() => (s.value ? { ...s.value, sections: secoesDe(texto.value) } : null));
 
@@ -85,7 +84,7 @@ function desfazer() {
 
 async function copiar() {
   try { await navigator.clipboard.writeText(texto.value); avisar('Cifra copiada (texto)'); }
-  catch { avisar('Não deu p/ copiar'); }
+  catch { avisarErro('Não deu p/ copiar'); }
 }
 
 // ---- modo Acordes ----
@@ -247,13 +246,13 @@ async function lerImagem(img: Blob) {
   try {
     const { lerCifraDeImagem } = await import('../ocrCifra');
     const lido = await lerCifraDeImagem(img, (p) => (lendoImagem.value = p));
-    if (!lido.trim()) { avisar('Não achei texto nessa imagem'); return; }
+    if (!lido.trim()) { avisarErro('Não achei texto nessa imagem'); return; }
     texto.value = lido;
     modo.value = 'texto';
     armado.value = '';
     lidoDeImagem.value = true;
   } catch (e) {
-    avisar(`Não deu p/ ler a imagem: ${(e as Error).message}`);
+    avisarErro(`Não deu p/ ler a imagem: ${(e as Error).message}`);
   } finally {
     lendoImagem.value = null;
   }
@@ -305,6 +304,23 @@ function usarLetra(l: LetraAchada) {
   mudou();
 }
 
+// ---- sair sem salvar: pergunta antes de jogar a cifra fora ----
+const retrato = () => JSON.stringify([s.value, texto.value]);
+const inicial = retrato();
+const descartar = ref(false);
+let podeSair = false;
+segurarSaida(() => {
+  if (podeSair || !s.value || retrato() === inicial) return false;
+  descartar.value = true;
+  return true;
+});
+onUnmounted(() => segurarSaida(null));
+function sairSemSalvar() {
+  descartar.value = false;
+  podeSair = true;
+  voltar();
+}
+
 function montar(): Song {
   const x = s.value!;
   x.sections = secoesDe(texto.value);
@@ -331,16 +347,19 @@ function salvar() {
     naoSalvou.value = true;
     return;
   }
-  salvou = true;
+  salvou = podeSair = true;
   if (props.nova) rascunho.value = null;
   voltar();
 }
 
-function enviar(nota: string) {
+async function enviar(nota: string) {
   pedirNota.value = false;
-  (props.acervo ? sugerirA : sugerir)(montar(), nota);
-  enviado.value = true;
-  setTimeout(voltar, 1200);
+  if (salvou) return;
+  salvou = true;
+  const r = await (props.acervo ? sugerirA : sugerir)(montar(), nota);
+  if (r === 'falhou') { salvou = false; return; }
+  podeSair = true;
+  voltar();
 }
 </script>
 
@@ -365,10 +384,8 @@ function enviar(nota: string) {
         Esta música é de {{ origem!.donoNome || nomeDe(origem!.dono) }}. O que você mudar vai como sugestão —
         {{ origem!.donoNome || nomeDe(origem!.dono) }} aceita ou não.
       </div>
-      <div v-if="enviado" class="banner ok">Sugestão enviada — {{ origem!.donoNome || nomeDe(origem!.dono) }} decide se aceita.</div>
       <p v-if="naoSalvou" class="error">Não salvou: a sua biblioteca não está conectada. Não feche esta tela;
         espere um pouco e toque em Salvar de novo.</p>
-      <p v-if="aviso" class="okt">{{ aviso }}</p>
       <div v-if="lendoImagem !== null" class="banner">
         Lendo a imagem… {{ Math.round(lendoImagem * 100) }}% (na primeira vez baixa o leitor, demora um pouco mais)
       </div>
@@ -470,6 +487,8 @@ function enviar(nota: string) {
         </div>
       </template>
     </div>
+    <Prompt v-if="descartar" titulo="Sair sem salvar?" texto="O que você mudou nesta cifra vai se perder."
+      sem-campo ok="Sair sem salvar" cancelar="Continuar editando" @fechar="descartar = false" @ok="sairSemSalvar" />
     <Prompt v-if="pedirNota" titulo="Enviar sugestão" dica="Recado p/ o dono (opcional) — ex.: acorde errado no refrão"
       ok="Enviar" @fechar="pedirNota = false" @ok="enviar" />
     <!-- copiar acordes: de qual parte -->
@@ -497,9 +516,9 @@ function enviar(nota: string) {
           <h3>Buscar letra</h3>
           <form class="linha" @submit.prevent="procurarLetra">
             <input v-model="termoLetra" class="grow" v-foco placeholder="Nome da música (e o artista, se souber)" />
-            <button class="btn"><span aria-hidden="true" class="ms">search</span>Buscar</button>
+            <button class="btn" :disabled="carregandoLetra"><span aria-hidden="true" class="ms">search</span>Buscar</button>
           </form>
-          <p v-if="carregandoLetra" class="faint">Buscando…</p>
+          <Carregando v-if="carregandoLetra">Buscando letras…</Carregando>
           <p v-if="erroLetra" class="error">{{ erroLetra }}</p>
           <p v-if="!letras && !carregandoLetra" class="faint">
             As letras vêm do LRCLIB (lrclib.net), uma base aberta. Os acordes você põe depois.</p>
@@ -538,8 +557,6 @@ function enviar(nota: string) {
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 60vh; }
 textarea { font-family: var(--mono); font-size: 14px; line-height: 1.45; min-height: 60vh; }
 .previa { overflow: auto; max-height: 75vh; }
-.banner.ok { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--text); }
-.okt { color: var(--ok); margin: 0; }
 .modos { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 11px; }
 .seg { display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 0; border-radius: 8px; background: transparent; padding: 0 14px; font-size: 13.5px; color: var(--muted); }
 .seg:hover { color: var(--text); }

@@ -21,6 +21,7 @@ import Atividade from './views/Atividade.vue';
 import Imprimir from './views/Imprimir.vue';
 import Minhas from './views/Minhas.vue';
 import Obra from './views/Obra.vue';
+import Avisos from './components/Avisos.vue';
 
 const t = computed(() => nav.pilha[nav.pilha.length - 1]);
 // chave: trocar de música/repertório recria a tela (estado limpo)
@@ -61,4 +62,5 @@ ouvir({
   <Config v-else-if="t.nome === 'config'" />
   <AoVivo v-else-if="t.nome === 'aovivo'" />
   <Imprimir v-else-if="t.nome === 'imprimir'" :key="chave" :setlist-id="t.setlistId" :song-id="t.songId" />
+  <Avisos />
 </template>

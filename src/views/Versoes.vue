@@ -4,6 +4,8 @@ import { ref, computed, onMounted } from 'vue';
 import AppBar from '../components/AppBar.vue';
 import ChordChart from '../components/ChordChart.vue';
 import DiffView from '../components/DiffView.vue';
+import Carregando from '../components/Carregando.vue';
+import { textoErro } from '../avisos';
 import Prompt from '../components/Prompt.vue';
 import { versoes, restaurar, sugerir, podeEditarSong, nomeDe as nomeGrupo, type Versao } from '../cloud';
 import { acervo, revisoesA, restaurarA, sugerirA, podeEditarA, nomeDe as nomeAcervo, rotulo } from '../acervo';
@@ -18,9 +20,13 @@ const erro = ref('');
 const sel = ref<Versao | null>(null);
 const modo = ref<'diff' | 'cifra'>('diff');
 const confirma = ref(false);
+const atualizando = ref(false);
 
 async function carregar() {
-  try { lista.value = await (props.acervo ? revisoesA(props.id) : versoes(props.id)); } catch (e) { erro.value = String(e); }
+  erro.value = '';
+  atualizando.value = true;
+  try { lista.value = await (props.acervo ? revisoesA(props.id) : versoes(props.id)); } catch (e) { erro.value = textoErro(e); }
+  finally { atualizando.value = false; }
 }
 onMounted(carregar);
 
@@ -40,7 +46,7 @@ function confirmar() {
     <AppBar :titulo="sel ? `Revisão ${sel.n}` : `Histórico — ${song?.title ?? ''}`"
       :sub="props.acervo && song ? `Acervo — ${rotulo(song)}` : ''">
       <button v-if="sel" class="btn text" @click="sel = null">Lista</button>
-      <button v-else class="icon-btn" title="Atualizar" aria-label="Atualizar" @click="carregar"><span aria-hidden="true" class="ms">refresh</span></button>
+      <button v-else class="icon-btn" title="Atualizar" aria-label="Atualizar" :disabled="atualizando" @click="carregar"><span aria-hidden="true" class="ms" :class="{ gira: atualizando }">refresh</span></button>
     </AppBar>
     <div class="wrap">
       <p v-if="erro" class="error">{{ erro }}</p>
@@ -49,8 +55,8 @@ function confirmar() {
         <p v-if="song" class="muted">
           Dono: {{ nomeDe(song.dono) }}{{ song.editores.length ? '  •  podem editar: ' + song.editores.map(nomeDe).join(', ') : '' }}
         </p>
-        <p v-if="!lista" class="faint">Carregando…</p>
-        <p v-else-if="!lista.length" class="faint">Sem revisões guardadas ainda.</p>
+        <Carregando v-if="!lista && atualizando">Carregando o histórico…</Carregando>
+        <p v-else-if="lista && !lista.length" class="faint">Sem revisões guardadas ainda.</p>
         <ul class="list">
           <li v-for="v in lista ?? []" :key="v.id" v-clicavel class="row" @click="sel = v; modo = 'diff'">
             <span class="n" :class="{ atual: v.n === song?.versao }">{{ v.n }}</span>

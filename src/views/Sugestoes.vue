@@ -34,7 +34,7 @@ const aba = ref<'decidir' | 'minhas'>(paraDecidir.value.length || !minhas.value.
         <button class="btn text" @click="escolherGrupo(g)">Abrir esse grupo</button>
       </div>
       <ul class="list">
-        <li v-for="x in (aba === 'decidir' ? paraDecidir : minhas)" :key="x.id" class="row"
+        <li v-for="x in (aba === 'decidir' ? paraDecidir : minhas)" :key="x.id" v-clicavel class="row"
           @click="abrir({ nome: 'sugestao', id: x.id })">
           <span aria-hidden="true" class="ms fill" :style="{ color: statusIcone(x.status).cor }">{{ statusIcone(x.status).ic }}</span>
           <div class="grow">

@@ -84,6 +84,7 @@
   --dim: #8d92a5;
   --danger: #d92d3e;
   --ok: #138a55;
+  --warn: #a86200;
   --shadow: 0 18px 40px -12px rgba(20, 22, 40, .25), 0 0 0 1px rgba(20, 22, 40, .06);
   --add-bg: rgba(19, 138, 85, .12);
   --del-bg: rgba(217, 45, 62, .1);
@@ -131,6 +132,12 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
 }
 .ms.fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+@keyframes gira { to { transform: rotate(360deg); } }
+.gira { animation: gira .9s linear infinite; }
+/* quem pede menos movimento ainda vê que está andando: pulsa devagar */
+@keyframes pulsa { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .gira { animation: pulsa 2s ease-in-out infinite; } }
 
 /* ---------- campos ---------- */
 input, textarea, select {

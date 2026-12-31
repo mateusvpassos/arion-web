@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
+import { executar } from '../avisos';
 import AppBar from '../components/AppBar.vue';
 import Permissoes from '../components/Permissoes.vue';
 import { abrir } from '../nav';
@@ -9,6 +10,7 @@ import { fmtData, searchSongs, transposeSong } from '../core';
 import { wordRepertorio, imagemRepertorio } from '../exportar';
 import { obras, copiaDaObra, puxar } from '../acervo';
 import { usoMusicas, quando } from '../liturgia';
+import type { Msg } from '../avisos';
 import type { Setlist, Song } from '../types';
 
 const props = defineProps<{ id: string }>();
@@ -17,16 +19,16 @@ const musicas = computed(() =>
   (sl.value?.songIds ?? []).map((id) => be.songById(id)).filter((s): s is Song => !!s));
 const pode = computed(() => !!sl.value && be.podeEditarSetlist(sl.value));
 
-function salvar(mud: Partial<Setlist>) {
+function salvar(mud: Partial<Setlist>, msg: Msg = null) {
   if (!sl.value || !pode.value) return;
-  be.salvarSetlist({ ...sl.value, ...mud });
+  be.salvarSetlist({ ...sl.value, ...mud }, msg);
 }
 
 const nome = ref(sl.value?.name ?? '');
-function renomear() { if (nome.value.trim() && nome.value !== sl.value?.name) salvar({ name: nome.value.trim() }); }
+function renomear() { if (nome.value.trim() && nome.value !== sl.value?.name) salvar({ name: nome.value.trim() }, { fazendo: 'Salvando…', feito: 'Nome do repertório salvo' }); }
 const dataIso = computed({
   get: () => (sl.value?.date ?? '').slice(0, 10),
-  set: (v: string) => salvar({ date: v ? `${v}T00:00:00.000` : null }),
+  set: (v: string) => salvar({ date: v ? `${v}T00:00:00.000` : null }, { fazendo: 'Salvando…', feito: 'Data salva' }),
 });
 
 function mover(i: number, d: number) {
@@ -87,9 +89,10 @@ const cifras = () => musicas.value.map((s) => transposeSong(s, sl.value!.transpo
 const exportar = ref(false);
 function exporta(tipo: 'docx' | 'img' | 'txt') {
   exportar.value = false;
-  if (tipo === 'docx') wordRepertorio(sl.value!.name, cifras());
-  if (tipo === 'img') imagemRepertorio(sl.value!.name, cifras().map((s) => s.title));
-  if (tipo === 'txt') baixarLetras();
+  const nome = sl.value!.name;
+  if (tipo === 'docx') executar({ fazendo: 'Gerando o Word…', feito: 'Word baixado' }, () => wordRepertorio(nome, cifras()));
+  if (tipo === 'img') executar({ fazendo: 'Gerando a imagem…', feito: 'Imagem baixada' }, () => imagemRepertorio(nome, cifras().map((s) => s.title)));
+  if (tipo === 'txt') executar({ fazendo: 'Gerando as letras…', feito: 'Letras baixadas' }, baixarLetras);
 }
 function baixarLetras() {
   const r = sl.value!;

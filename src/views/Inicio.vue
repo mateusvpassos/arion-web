@@ -8,6 +8,8 @@ import * as be from '../backend';
 import {
   cloud, ativa, eu, nomeDe, paraDecidir, disponivel, entrar, nomeDoGrupo, totalPendentesOutros,
 } from '../cloud';
+import Botao from '../components/Botao.vue';
+import Carregando from '../components/Carregando.vue';
 import AcessoPendente from '../components/AcessoPendente.vue';
 import {
   acervo, paraDecidirA, obras, obraDe, rotulo, nomeDe as nomeA, copiaDaObra, puxar, religar, podeEditarA,
@@ -25,8 +27,6 @@ const menu = ref<string | null>(null);
 const novoRep = ref(false);
 const dataNovo = ref(isoDia(new Date()));
 const apagar = ref<{ id: string; nome: string } | null>(null);
-const aviso = ref('');
-const avisar = (t: string) => { aviso.value = t; setTimeout(() => (aviso.value = ''), 3000); };
 
 function isoDia(d: Date) {
   const two = (v: number) => String(v).padStart(2, '0');
@@ -48,10 +48,6 @@ const hits = computed(() => {
 function tocar(v: Song) {
   const c = copiaDaObra(obraDe(v));
   abrir({ nome: 'musica', id: c?.id ?? v.id });
-}
-function adicionar(v: Song) {
-  const c = puxar(v);
-  avisar(`“${c.title}” está nas suas músicas`);
 }
 const reps = computed(() => {
   const q = fold(busca.value.trim());
@@ -97,7 +93,7 @@ function confirmaApagar() {
 
 const fecharMenu = () => (menu.value = null);
 // lista vazia já tem o botão de criar no meio da tela (o flutuante cobria o texto)
-const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.carregou && !hits.value.length : !reps.value.length));
+const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.carregou && !hits.value.length : cloud.carregouSets && !reps.value.length));
 </script>
 
 <template>
@@ -153,9 +149,7 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
         <p>O Arion guarda cifras e monta repertórios para tocar ao vivo, sozinho ou com o seu grupo.
           Entre com a sua conta Google para ver as suas músicas.</p>
         <div class="acoes-entrar">
-          <button class="btn" @click="disponivel && (emulador ? abrir({ nome: 'grupo' }) : entrar())">
-            <span aria-hidden="true" class="ms">account_circle</span>Entrar com Google
-          </button>
+          <Botao icone="account_circle" :acao="() => disponivel && (emulador ? abrir({ nome: 'grupo' }) : entrar())">Entrar com Google</Botao>
         </div>
         <p class="faint aceite">
           Ao entrar você aceita os <a href="termos.html" target="_blank">termos de uso</a> e a
@@ -168,7 +162,7 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
         <h2 class="section-title"><span aria-hidden="true" class="ms">lock_clock</span>Acesso ainda não liberado</h2>
         <AcessoPendente />
       </template>
-      <p v-else class="muted">Carregando a sua biblioteca…</p>
+      <Carregando v-else>Carregando a sua biblioteca…</Carregando>
     </div></div>
 
     <template v-else>
@@ -185,7 +179,6 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
         <template v-if="prefs.aba === 'songs'">
           <p v-if="acervo.erro" class="error">{{ acervo.erro }}
             <button class="btn text" @click="religar">Tentar de novo</button></p>
-          <p v-if="aviso" class="ok">{{ aviso }}</p>
           <ul class="list">
             <li v-for="h in hits" :key="h.song.id" v-clicavel class="row" @click="tocar(h.song)">
               <div class="key-badge">{{ h.song.key }}</div>
@@ -203,7 +196,7 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
                   <span aria-hidden="true" class="ms">more_vert</span>
                 </button>
                 <div v-if="menu === h.song.id" class="menu">
-                  <button v-if="!copiaDaObra(obraDe(h.song))" @click="adicionar(h.song); fecharMenu()">
+                  <button v-if="!copiaDaObra(obraDe(h.song))" @click="puxar(h.song); fecharMenu()">
                     <span aria-hidden="true" class="ms">library_add</span>Adicionar às minhas músicas</button>
                   <button @click="abrir({ nome: 'obra', obra: obraDe(h.song) }); fecharMenu()">
                     <span aria-hidden="true" class="ms">layers</span>{{ (obras[obraDe(h.song)]?.length ?? 1) > 1 ? 'Ver versões' : 'Versões e detalhes' }}</button>
@@ -213,9 +206,9 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
                 </div>
               </div>
             </li>
-            <li v-if="!acervo.carregou" class="empty">Carregando…</li>
-            <li v-else-if="busca && !hits.length" class="empty">Nada encontrado</li>
-            <li v-else-if="!hits.length" class="vazio">
+            <li v-if="!acervo.carregou && !acervo.erro"><Carregando>Carregando o acervo…</Carregando></li>
+            <li v-else-if="acervo.carregou && busca && !hits.length" class="empty">Nada encontrado</li>
+            <li v-else-if="acervo.carregou && !hits.length" class="vazio">
               <span aria-hidden="true" class="ms">library_music</span>
               <div class="title">O acervo ainda está vazio</div>
               <p class="faint">Cole uma cifra (do Cifra Club, por exemplo) ou digite a sua. Ela fica nas suas músicas
@@ -246,7 +239,8 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
               </div>
             </div>
           </li>
-          <li v-if="busca && !reps.length" class="empty">Nada encontrado</li>
+          <li v-if="!cloud.carregouSets"><Carregando>Carregando os repertórios…</Carregando></li>
+          <li v-else-if="busca && !reps.length" class="empty">Nada encontrado</li>
           <li v-else-if="!reps.length" class="vazio">
             <span aria-hidden="true" class="ms">queue_music</span>
             <div class="title">Nenhum repertório ainda</div>
@@ -297,7 +291,6 @@ const vazia = computed(() => !busca.value && (prefs.aba === 'songs' ? acervo.car
 .tags { display: flex; gap: 4px; margin-top: 4px; }
 .rep-ic { color: var(--muted); margin: 0 4px; }
 .tem { color: var(--accent-text); font-size: 19px; opacity: .8; }
-.ok { color: var(--ok); margin: 0 0 8px; }
 .menu .ms { font-size: 20px; color: var(--muted); vertical-align: -5px; margin-right: 10px; }
 .menu-wrap { position: relative; }
 .menu {

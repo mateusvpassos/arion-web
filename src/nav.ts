@@ -40,8 +40,21 @@ export function trocar(t: Tela) {
   nav.pilha[nav.pilha.length - 1] = t;
 }
 
-window.addEventListener('popstate', () => {
-  if (nav.pilha.length > 1) nav.pilha.pop();
+// tela com mudança não salva: devolve true p/ segurar o "voltar" (e pergunta)
+let guarda: (() => boolean) | null = null;
+export const segurarSaida = (f: (() => boolean) | null) => { guarda = f; };
+window.addEventListener('beforeunload', (e) => { if (guarda?.()) e.preventDefault(); });
+
+// recarregou a página: a pilha recomeça do início, o histórico também
+history.replaceState({ n: 1 }, '');
+
+window.addEventListener('popstate', (e) => {
+  if (guarda?.()) { history.pushState({ n: nav.pilha.length }, ''); return; }
+  const n = Number(e.state?.n) || 1;
+  // pode voltar várias de uma vez (history.go, segurar o botão voltar)
+  if (n < nav.pilha.length) nav.pilha.splice(n);
+  // "avançar" do navegador: a tela já saiu da pilha, então fica onde está
+  else if (n > nav.pilha.length) history.back();
 });
 
 // ---------- preferências deste navegador ----------

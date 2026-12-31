@@ -15,6 +15,7 @@ import type { Song, Setlist, RawSong, RawSetlist } from './types';
 import { songFromRaw, songToRaw, setlistFromRaw, setlistToRaw } from './types';
 import { podeEditar as pode, resumoMudancas } from './core';
 import { uid } from './chordEngine';
+import { acompanhar, emLote, textoErro, type Msg, type Resultado } from './avisos';
 
 export interface Grupo {
   id: string; nome: string; dono: string; membros: string[];
@@ -55,6 +56,7 @@ export const cloud = reactive({
   nomes: {} as Record<string, string>,
   sugestoes: [] as Sugestao[],
   carregou: false,
+  carregouSets: false,
   erro: null as string | null,
   /** pode usar a nuvem? null = ainda conferindo (ou sem internet na 1ª vez) */
   liberado: null as boolean | null,
@@ -82,10 +84,13 @@ let subs: Unsubscribe[] = [];
 let subGrupos: Unsubscribe | null = null;
 
 function falhou(e: unknown) {
-  const code = (e as { code?: string }).code;
-  cloud.erro = code === 'permission-denied'
-    ? 'Sem permissão para essa mudança — ela foi desfeita.'
-    : String((e as Error).message ?? e);
+  const code = (e as { code?: string }).code ?? '';
+  // fechou a janela do Google: desistiu, não é erro
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+  cloud.erro = code === 'auth/popup-blocked'
+    ? 'O navegador bloqueou a janela do Google. Libere os pop-ups deste site e tente de novo.'
+    : code === 'auth/network-request-failed' ? 'Sem internet para entrar. Confira a conexão e tente de novo.'
+      : code === 'permission-denied' ? 'Sem permissão para abrir isto.' : textoErro(e);
 }
 
 // ---------------- login ----------------
@@ -156,11 +161,10 @@ function ouvirAcesso() {
 
 export async function pedirAcesso() {
   if (!db || !cloud.user) return;
-  cloud.erro = null;
-  try {
-    await setDoc(doc(db, 'pedidos', eu.value), { em: serverTimestamp(), nome: cloud.user.nome.slice(0, 80) });
-    cloud.pedi = true;
-  } catch (e) { falhou(e); }
+  const r = await acompanhar(
+    setDoc(doc(db, 'pedidos', eu.value), { em: serverTimestamp(), nome: cloud.user.nome.slice(0, 80) }),
+    { fazendo: 'Enviando o pedido…', feito: 'Pedido enviado' });
+  if (r === 'ok') cloud.pedi = true;
 }
 
 /** Libera quem pediu (como convidar, mas sem grupo: a pessoa ganha a
@@ -170,14 +174,14 @@ export async function liberarPedido(p: PedidoAcesso) {
   const b = writeBatch(db);
   b.set(doc(db, 'liberados', p.email), { por: eu.value, em: serverTimestamp() });
   b.delete(doc(db, 'pedidos', p.email));
-  await b.commit().catch(falhou);
+  await acompanhar(b.commit(), { fazendo: 'Liberando…', feito: `${p.nome || p.email} já pode usar o Arion` });
 }
 
 export async function recusarPedido(p: PedidoAcesso) {
   if (!db) return;
   const b = writeBatch(db);
   b.delete(doc(db, 'pedidos', p.email));
-  await b.commit().catch(falhou);
+  await acompanhar(b.commit(), { fazendo: 'Recusando…', feito: 'Pedido recusado' });
 }
 
 export async function entrar() {
@@ -284,9 +288,11 @@ export async function criarGrupo(nome: string, pessoal = false) {
   if (!db || !cloud.user) return;
   const ref = doc(collection(db, 'grupos'));
   // espera o servidor: ler o grupo antes dele existir lá dá "permission denied"
-  try {
+  const cria = (async () => {
     await setDoc(ref, { nome, dono: eu.value, membros: [eu.value], pessoal, criadoEm: serverTimestamp() });
-  } catch (e) { falhou(e); return; }
+  })();
+  const r = await acompanhar(cria, pessoal ? null : { fazendo: 'Criando o grupo…', feito: `Grupo “${nome}” criado` });
+  if (r !== 'ok') return;
   // já tem um em uso: o novo só aparece na lista
   if (!cloud.grupo) abrirGrupo({ id: ref.id, nome, dono: eu.value, membros: [eu.value], pessoal });
 }
@@ -304,7 +310,7 @@ const colDe = (g: Grupo, nome: string) => collection(db!, 'grupos', g.id, nome);
 export function renomearGrupo(g: Grupo, nome: string) {
   const n = nome.trim();
   if (!n || g.dono !== eu.value) return;
-  updateDoc(refDe(g), { nome: n }).catch(falhou);
+  acompanhar(updateDoc(refDe(g), { nome: n }), { fazendo: 'Renomeando…', feito: 'Nome do grupo mudado' });
 }
 
 /** Só o dono; a biblioteca pessoal não se apaga. */
@@ -314,29 +320,34 @@ export function apagarGrupo(g: Grupo) {
     const minha = cloud.grupos.find(ehMinha);
     if (minha) escolherGrupo(minha);
   }
-  updateDoc(refDe(g), { apagado: true }).catch(falhou);
+  acompanhar(updateDoc(refDe(g), { apagado: true }), { fazendo: 'Apagando o grupo…', feito: `Grupo “${g.nome}” apagado` });
 }
 
-export async function convidar(email: string, g: Grupo | null = cloud.grupo) {
+export async function convidar(email: string, g: Grupo | null = cloud.grupo): Promise<Resultado | undefined> {
   const e = email.trim().toLowerCase();
   if (!g || !e || g.membros.includes(e)) return;
   // convidar libera a pessoa p/ usar a nuvem (ver "liberação")
-  setDoc(doc(db!, 'liberados', e), { por: eu.value, em: serverTimestamp() }).catch(falhou);
-  updateDoc(refDe(g), { membros: arrayUnion(e) }).catch(falhou);
+  return acompanhar(Promise.all([
+    setDoc(doc(db!, 'liberados', e), { por: eu.value, em: serverTimestamp() }),
+    updateDoc(refDe(g), { membros: arrayUnion(e) }),
+  ]), { fazendo: `Adicionando ${e}…`, feito: `${e} está no grupo` });
 }
 
 export async function remover(email: string, g: Grupo | null = cloud.grupo) {
   if (!g || email === g.dono) return;
-  updateDoc(refDe(g), { membros: arrayRemove(email) }).catch(falhou);
+  await acompanhar(updateDoc(refDe(g), { membros: arrayRemove(email) }),
+    { fazendo: 'Tirando do grupo…', feito: `${nomeDe(email)} saiu do grupo` });
 }
 
 export async function setConfianca(emails: string[], g: Grupo | null = cloud.grupo) {
   if (!cloud.user || !db) return;
   // vale p/ o acervo geral e p/ o grupo
-  setDoc(doc(db, 'confianca', eu.value), { editores: emails }).catch(falhou);
-  if (!g) return;
-  setDoc(doc(colDe(g, 'confianca'), eu.value), { editores: emails }).catch(falhou);
+  const l = [setDoc(doc(db, 'confianca', eu.value), { editores: emails })];
+  if (g) l.push(setDoc(doc(colDe(g, 'confianca'), eu.value), { editores: emails }));
+  await acompanhar(Promise.all(l), SALVO);
 }
+
+const SALVO: Msg = { fazendo: 'Salvando…', feito: 'Quem pode editar foi atualizado' };
 
 // ---------------- músicas de um grupo (em uso ou não) ----------------
 
@@ -362,11 +373,13 @@ export function ouvirConfiancaEm(g: Grupo, cb: (l: string[]) => void): Unsubscri
 
 /** Põe no grupo cópias destas músicas do acervo (quem põe é o dono da cópia).
  *  [ja] = de quais músicas do acervo o grupo já tem cópia. */
-export async function adicionarAoGrupo(g: Grupo, doAcervo: Song[], ja: Set<string>) {
+export async function adicionarAoGrupo(g: Grupo, doAcervo: Song[], ja: Set<string>): Promise<Resultado | undefined> {
   if (!db || !cloud.user) return;
   const b = writeBatch(db);
+  let n = 0;
   for (const v of doAcervo) {
     if (ja.has(v.id)) continue;
+    n++;
     const c: Song = {
       ...JSON.parse(JSON.stringify(v)),
       id: uid(), dono: eu.value, donoNome: cloud.user.nome, editores: [], versao: 1,
@@ -381,22 +394,22 @@ export async function adicionarAoGrupo(g: Grupo, doAcervo: Song[], ja: Set<strin
     });
     if (cloud.grupo?.id === g.id) naNuvem.songs.add(c.id);
   }
-  await b.commit().catch(falhou);
+  return acompanhar(b.commit(), { fazendo: 'Adicionando ao grupo…', feito: `${n} música(s) no grupo` });
 }
 
 /** Tira a música do grupo (só quem é dono dela). */
 export function tirarDoGrupo(g: Grupo, s: Song) {
   if (s.dono !== eu.value || !cloud.user) return;
-  updateDoc(doc(colDe(g, 'musicas'), s.id), {
+  acompanhar(updateDoc(doc(colDe(g, 'musicas'), s.id), {
     apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user.nome,
     updatedAt: new Date().toISOString(),
-  }).catch(falhou);
+  }), { fazendo: 'Tirando do grupo…', feito: `“${s.title}” saiu do grupo` });
 }
 
 /** Só campos de ligação (de qual versão do acervo veio), sem revisão nova. */
 export function setCampos(s: Song, campos: Record<string, unknown>) {
   if (!ativa.value || !naNuvem.songs.has(s.id) || !podeEditarSong(s)) return;
-  updateDoc(doc(col('musicas'), s.id), campos).catch(falhou);
+  acompanhar(updateDoc(doc(col('musicas'), s.id), campos), null);
 }
 
 // leitura negada logo após criar/entrar no grupo (regras ainda não veem o
@@ -419,6 +432,7 @@ function abrirGrupo(g: Grupo, retentativa = false) {
   subs = [];
   cloud.grupo = g;
   cloud.carregou = false;
+  cloud.carregouSets = false;
   gravarPref(g.id);
   subs.push(onSnapshot(col('musicas'), (q) => {
     const vivos: Song[] = [];
@@ -441,6 +455,7 @@ function abrirGrupo(g: Grupo, retentativa = false) {
       if (!d.data().apagada) vivos.push(setlistFromRaw(d.data() as RawSetlist));
     }
     cloud.setlists = vivos;
+    cloud.carregouSets = true;
   }, erroOuvinte));
   subs.push(onSnapshot(col('confianca'), (q) => {
     cloud.confianca = Object.fromEntries(q.docs.map((d) => [d.id, d.data().editores ?? []]));
@@ -486,6 +501,7 @@ function pararGrupo() {
   naNuvem.sets.clear();
   ultima.clear();
   cloud.carregou = false;
+  cloud.carregouSets = false;
 }
 
 // ---------------- permissões ----------------
@@ -498,19 +514,20 @@ export const souDono = (dono: string) => !ativa.value || !dono || dono === eu.va
 
 export async function setEditoresSong(s: Song, emails: string[]) {
   if (!souDono(s.dono)) return;
-  updateDoc(doc(col('musicas'), s.id), { editores: emails }).catch(falhou);
+  acompanhar(updateDoc(doc(col('musicas'), s.id), { editores: emails }), SALVO);
 }
 
 export async function setEditoresSetlist(sl: Setlist, emails: string[]) {
   if (!souDono(sl.dono)) return;
-  updateDoc(doc(col('repertorios'), sl.id), { editores: emails }).catch(falhou);
+  acompanhar(updateDoc(doc(col('repertorios'), sl.id), { editores: emails }), SALVO);
 }
 
 // ---------------- gravar ----------------
 
 /** Grava a música + um retrato no histórico, no mesmo lote.
- *  false = não gravou (sem biblioteca aberta ou sem permissão). */
-export function putSong(s: Song, acao?: string): boolean {
+ *  false = não gravou (sem biblioteca aberta ou sem permissão).
+ *  [msg]: aviso na tela; null = calado (só avisa se falhar). */
+export function putSong(s: Song, acao?: string, msg?: Msg): boolean {
   if (!ativa.value || !podeEditarSong(s)) return false;
   const nova = !naNuvem.songs.has(s.id);
   const antes = ultima.get(s.id);
@@ -532,18 +549,19 @@ export function putSong(s: Song, acao?: string): boolean {
     resumo: antes ? resumoMudancas(antes, out) : [],
   });
   naNuvem.songs.add(s.id);
-  b.commit().catch(falhou);
+  acompanhar(b.commit(), msg === undefined ? { fazendo: `Salvando “${s.title}”…`, feito: `“${s.title}” foi salva` } : msg);
   return true;
 }
 
 export function deleteSong(id: string) {
-  updateDoc(doc(col('musicas'), id), {
+  acompanhar(updateDoc(doc(col('musicas'), id), {
     apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user!.nome,
     updatedAt: new Date().toISOString(),
-  }).catch(falhou);
+  }), { fazendo: 'Excluindo…', feito: 'Música excluída' });
 }
 
-export function putSetlist(sl: Setlist) {
+/** Sem [msg] é calado: ordem e tom mudam a cada toque e já aparecem na tela. */
+export function putSetlist(sl: Setlist, msg: Msg = null) {
   if (!ativa.value || !podeEditarSetlist(sl)) return;
   const out: Setlist = {
     ...sl,
@@ -554,14 +572,14 @@ export function putSetlist(sl: Setlist) {
     updatedAt: new Date().toISOString(),
   };
   naNuvem.sets.add(sl.id);
-  setDoc(doc(col('repertorios'), sl.id), { ...setlistToRaw(out), apagada: false }).catch(falhou);
+  acompanhar(setDoc(doc(col('repertorios'), sl.id), { ...setlistToRaw(out), apagada: false }), msg);
 }
 
 export function deleteSetlist(id: string) {
-  updateDoc(doc(col('repertorios'), id), {
+  acompanhar(updateDoc(doc(col('repertorios'), id), {
     apagada: true, apagadaPor: eu.value, apagadaPorNome: cloud.user!.nome,
     updatedAt: new Date().toISOString(),
-  }).catch(falhou);
+  }), { fazendo: 'Excluindo…', feito: 'Repertório excluído' });
 }
 
 /** Migração: manda p/ o grupo o que ainda não está nele (quem manda vira o dono). */
@@ -614,33 +632,35 @@ export const minhas = computed(() => cloud.sugestoes.filter((x) => x.por === eu.
 
 export async function sugerir(proposta: Song, nota = '') {
   const atual = cloud.songs.find((s) => s.id === proposta.id);
-  setDoc(doc(col('sugestoes')), {
+  return acompanhar(setDoc(doc(col('sugestoes')), {
     songId: proposta.id, titulo: proposta.title, song: songToRaw(proposta),
     base: atual?.versao ?? 0, dono: atual?.dono ?? '', por: eu.value, porNome: cloud.user!.nome,
     nota, em: serverTimestamp(), status: 'pendente',
-  }).catch(falhou);
+  }), { fazendo: 'Enviando a sugestão…', feito: 'Sugestão enviada' });
 }
 
 export async function aceitar(x: Sugestao) {
   const atual = cloud.songs.find((s) => s.id === x.songId);
   if (!atual || !podeEditarSong(atual)) return;
-  putSong({ ...x.song, dono: atual.dono, donoNome: atual.donoNome, editores: atual.editores, versao: atual.versao },
-    `aceitou sugestão de ${x.porNome || x.por}`);
-  decidir(x, 'aceita');
+  emLote({ fazendo: 'Aceitando…', feito: 'Sugestão aceita' }, () => {
+    putSong({ ...x.song, dono: atual.dono, donoNome: atual.donoNome, editores: atual.editores, versao: atual.versao },
+      `aceitou sugestão de ${x.porNome || x.por}`);
+    decidir(x, 'aceita');
+  });
 }
 
 export const recusar = (x: Sugestao, motivo = '') => decidir(x, 'recusada', motivo);
 
 function decidir(x: Sugestao, status: string, motivo = '') {
-  updateDoc(doc(col('sugestoes'), x.id), {
+  acompanhar(updateDoc(doc(col('sugestoes'), x.id), {
     status, decididoPor: eu.value, decididoPorNome: cloud.user!.nome,
     decididoEm: serverTimestamp(), motivo,
-  }).catch(falhou);
+  }), { fazendo: 'Recusando…', feito: 'Sugestão recusada' });
 }
 
 export function cancelar(x: Sugestao) {
-  updateDoc(doc(col('sugestoes'), x.id), { status: 'cancelada', decididoEm: serverTimestamp() })
-    .catch(falhou);
+  acompanhar(updateDoc(doc(col('sugestoes'), x.id), { status: 'cancelada', decididoEm: serverTimestamp() }),
+    { fazendo: 'Cancelando…', feito: 'Você desistiu da sugestão' });
 }
 
 // ---------------- versões ----------------
@@ -661,5 +681,5 @@ export async function versoes(songId: string): Promise<Versao[]> {
 /** Volta p/ uma versão antiga (vira uma versão nova; nada se perde). */
 export function restaurar(atual: Song, v: Versao) {
   putSong({ ...v.song, dono: atual.dono, donoNome: atual.donoNome, editores: atual.editores, versao: atual.versao },
-    `voltou para a versão ${v.n}`);
+    `voltou para a versão ${v.n}`, { fazendo: 'Voltando a revisão…', feito: `A música voltou para a revisão ${v.n}` });
 }

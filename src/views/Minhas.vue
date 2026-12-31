@@ -2,6 +2,7 @@
 // Minhas músicas: a biblioteca (cópias próprias), com editar/duplicar/excluir.
 import { ref, computed } from 'vue';
 import AppBar from '../components/AppBar.vue';
+import Carregando from '../components/Carregando.vue';
 import Prompt from '../components/Prompt.vue';
 import { abrir } from '../nav';
 import * as be from '../backend';
@@ -73,7 +74,8 @@ function novaMusica() {
             </div>
           </div>
         </li>
-        <li v-if="!hits.length" class="empty">{{ busca ? 'Nada encontrado' : 'Nenhuma música ainda' }}</li>
+        <li v-if="!cloud.carregou"><Carregando /></li>
+        <li v-else-if="!hits.length" class="empty">{{ busca ? 'Nada encontrado' : 'Nenhuma música ainda' }}</li>
       </ul>
     </div>
     <button class="fab no-print" @click="novaMusica"><span aria-hidden="true" class="ms">add</span>Música</button>

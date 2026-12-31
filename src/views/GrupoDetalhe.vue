@@ -3,6 +3,9 @@
 // Quem é dono do grupo configura; os outros veem.
 import { ref, computed, watch, onUnmounted } from 'vue';
 import type { Unsubscribe } from 'firebase/firestore';
+import Botao from '../components/Botao.vue';
+import Carregando from '../components/Carregando.vue';
+import { avisar, avisarErro } from '../avisos';
 import AppBar from '../components/AppBar.vue';
 import Prompt from '../components/Prompt.vue';
 import {
@@ -38,10 +41,13 @@ const apagando = ref(false);
 const tirarPessoa = ref<string | null>(null);
 const tirarMusica = ref<Song | null>(null);
 
-function convida() {
+async function convida() {
   const e = convite.value.trim().toLowerCase();
-  if (e && g.value) convidar(e, g.value);
-  convite.value = '';
+  if (!e || !g.value) return;
+  if (!/^\S+@\S+\.\S+$/.test(e)) { avisarErro('Confira o e-mail: parece incompleto.'); return; }
+  if (g.value.membros.includes(e)) { avisar(`${e} já está no grupo`); convite.value = ''; return; }
+  // falhou: o e-mail continua no campo p/ tentar de novo
+  if (await convidar(e, g.value) !== 'falhou') convite.value = '';
 }
 function alternaConfianca(m: string) {
   if (!g.value) return;
@@ -98,10 +104,10 @@ const sub = (s: Song) => [
             </li>
           </ul>
           <template v-if="dono">
-            <form class="linha" @submit.prevent="convida">
-              <input v-model="convite" type="email" placeholder="E-mail Google da pessoa" class="grow" />
-              <button class="btn" :disabled="!convite.trim()"><span aria-hidden="true" class="ms">person_add</span>Adicionar</button>
-            </form>
+            <div class="linha">
+              <input v-model="convite" type="email" placeholder="E-mail Google da pessoa" class="grow" @keyup.enter="convida" />
+              <Botao icone="person_add" :disabled="!convite.trim()" :acao="convida">Adicionar</Botao>
+            </div>
             <p class="faint small">A pessoa entra no app com esse e-mail e o grupo aparece na lista dela.</p>
           </template>
         </div>
@@ -114,7 +120,7 @@ const sub = (s: Song) => [
             <button class="btn text" @click="abrir({ nome: 'grupoAdicionar', id: g.id })">
               <span aria-hidden="true" class="ms">add</span>Adicionar</button>
           </div>
-          <p v-if="!musicas" class="faint">Carregando…</p>
+          <Carregando v-if="!musicas" />
           <p v-else-if="!musicas.length" class="faint">Nenhuma música ainda. Clique em Adicionar p/ trazer do acervo.</p>
           <ul v-else class="lista">
             <li v-for="s in musicas" :key="s.id">
@@ -129,7 +135,7 @@ const sub = (s: Song) => [
         <div class="card">
           <h3 class="section-title"><span aria-hidden="true" class="ms">queue_music</span>
             Repertórios{{ repertorios ? ` (${repertorios.length})` : '' }}</h3>
-          <p v-if="!repertorios" class="faint">Carregando…</p>
+          <Carregando v-if="!repertorios" />
           <p v-else-if="!repertorios.length" class="faint">Nenhum repertório ainda.</p>
           <ul v-else class="lista">
             <li v-for="sl in repertorios" :key="sl.id">

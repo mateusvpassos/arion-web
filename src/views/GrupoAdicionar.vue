@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Escolhe músicas do acervo p/ pôr no grupo (marca várias de uma vez).
 import { ref, computed, onUnmounted } from 'vue';
+import Botao from '../components/Botao.vue';
+import Carregando from '../components/Carregando.vue';
 import AppBar from '../components/AppBar.vue';
 import { cloud, adicionarAoGrupo, ouvirMusicasDe, nomeDoGrupo } from '../cloud';
 import { acervo, obras, rotulo } from '../acervo';
@@ -31,8 +33,9 @@ function alterna(s: Song) {
 }
 async function adicionar() {
   if (!g.value) return;
-  await adicionarAoGrupo(g.value, [...marcadas.value.values()], ja.value);
-  voltar();
+  const r = await adicionarAoGrupo(g.value, [...marcadas.value.values()], ja.value);
+  // falhou: fica aqui, com as músicas ainda marcadas
+  if (r !== 'falhou') voltar();
 }
 const sublinha = (s: Song) => [s.key, s.artist, s.nomeVersao ? rotulo(s) : '', ja.value.has(s.id) ? 'já está no grupo' : '']
   .filter(Boolean).join(' · ');
@@ -43,7 +46,7 @@ const sublinha = (s: Song) => [s.key, s.artist, s.nomeVersao ? rotulo(s) : '', j
     <AppBar :titulo="g ? `Adicionar a ${nomeDoGrupo(g)}` : 'Adicionar'" />
     <div class="wrap">
       <input v-model="busca" v-foco placeholder="Buscar no acervo (título, artista ou trecho)…" class="busca" />
-      <p v-if="!acervo.carregou" class="faint">Carregando o acervo…</p>
+      <Carregando v-if="!acervo.carregou">Carregando o acervo…</Carregando>
       <ul class="lista">
         <li v-for="h in hits" :key="h.song.id" v-clicavel :class="{ off: ja.has(h.song.id) }" @click="alterna(h.song)">
           <span aria-hidden="true" class="ms caixa">{{ ja.has(h.song.id) || marcadas.has(h.song.id) ? 'check_box' : 'check_box_outline_blank' }}</span>
@@ -51,8 +54,7 @@ const sublinha = (s: Song) => [s.key, s.artist, s.nomeVersao ? rotulo(s) : '', j
         </li>
       </ul>
     </div>
-    <button v-if="marcadas.size" class="btn fab" @click="adicionar">
-      <span aria-hidden="true" class="ms">check</span>Adicionar {{ marcadas.size }}</button>
+    <Botao v-if="marcadas.size" class="fab" icone="check" :acao="adicionar">Adicionar {{ marcadas.size }}</Botao>
   </div>
 </template>
 

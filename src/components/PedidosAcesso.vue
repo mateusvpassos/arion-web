@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Dono do app: quem pediu acesso. Liberar = como convidar, mas sem grupo.
+import Botao from './Botao.vue';
 import { cloud, liberarPedido, recusarPedido } from '../cloud';
 </script>
 
@@ -12,8 +13,8 @@ import { cloud, liberarPedido, recusarPedido } from '../cloud';
           <div>{{ p.nome || p.email }}</div>
           <div class="faint small">{{ p.email }}</div>
         </div>
-        <button class="btn text" @click="recusarPedido(p)">Recusar</button>
-        <button class="btn" @click="liberarPedido(p)">Liberar</button>
+        <Botao class="text" :acao="() => recusarPedido(p)">Recusar</Botao>
+        <Botao :acao="() => liberarPedido(p)">Liberar</Botao>
       </li>
     </ul>
   </div>

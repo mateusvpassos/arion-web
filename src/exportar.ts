@@ -180,7 +180,12 @@ interface Op { x: number; y: number; t: string; font: string; cor: string }
 interface Bloco { ops: Op[]; h: number; w: number; sec: number; junto?: boolean }
 
 function salvarPng(cv: HTMLCanvasElement, nome: string) {
-  cv.toBlob((b) => b && baixar(b, `${limpa(nome)}.png`), 'image/png');
+  return new Promise<void>((ok, falha) => cv.toBlob((b) => {
+    // sem blob = imagem grande demais p/ este navegador
+    if (!b) { falha(new Error('a imagem ficou grande demais para este navegador')); return; }
+    baixar(b, `${limpa(nome)}.png`);
+    ok();
+  }, 'image/png'));
 }
 
 function desenhar(ops: Op[], w: number, h: number, extra?: (g: CanvasRenderingContext2D) => void) {
@@ -271,7 +276,7 @@ export async function imagemMusica(song: Song, prefixo = '') {
     x += largs[i] + gapCol;
   });
   const w = Math.max(dirCab, x - gapCol) + padX, h = fundo + padY;
-  salvarPng(desenhar(ops, w, h, (g2) => {
+  await salvarPng(desenhar(ops, w, h, (g2) => {
     if (cols !== 2) return;
     const dx = padX + largs[0] + gapCol / 2;
     g2.strokeStyle = '#dddddd'; g2.lineWidth = 1.5;
@@ -297,5 +302,5 @@ export async function imagemRepertorio(nome: string, titulos: string[]) {
     dir = Math.max(dir, padX + numW + larg(t, fItem));
     y += fs * 1.55;
   });
-  salvarPng(desenhar(ops, dir + padX, y + padY - fs * 0.4), nome);
+  await salvarPng(desenhar(ops, dir + padX, y + padY - fs * 0.4), nome);
 }

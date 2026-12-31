@@ -2,6 +2,7 @@
 // Configurações deste navegador, como no app: tema, cor, letra, rolagem,
 // pedal e backup (JSON no mesmo formato do app).
 import { ref, onBeforeUnmount } from 'vue';
+import { avisar, avisarErro, emLote } from '../avisos';
 import AppBar from '../components/AppBar.vue';
 import { prefs, abrir } from '../nav';
 import { CORES, hexDe } from '../tema';
@@ -50,7 +51,6 @@ async function excluir() {
 }
 
 // ---------- backup ----------
-const aviso = ref('');
 function exportar() {
   const dados: RawData = { songs: be.songs.value.map(songToRaw), setlists: be.setlists.value.map(setlistToRaw) };
   const blob = new Blob([JSON.stringify(dados, null, 1)], { type: 'application/json' });
@@ -59,34 +59,37 @@ function exportar() {
   a.download = `arion-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  avisar(`Backup baixado: ${be.songs.value.length} música(s) e ${be.setlists.value.length} repertório(s)`);
 }
 const arquivo = ref<HTMLInputElement | null>(null);
 async function importar(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
-  try {
-    const j = JSON.parse(await f.text()) as RawData;
-    let n = 0, r = 0;
-    // mescla: o que já existe só é trocado se o do arquivo for mais novo
-    for (const raw of j.songs ?? []) {
-      const s = songFromRaw(raw);
-      const ja = be.songById(s.id);
-      if (ja && (ja.updatedAt >= s.updatedAt || !be.podeEditarSong(ja))) continue;
-      be.salvarSong(ja ? { ...s, dono: ja.dono, donoNome: ja.donoNome, editores: ja.editores } : s);
-      n++;
-    }
-    for (const raw of j.setlists ?? []) {
-      const sl = setlistFromRaw(raw);
-      const ja = be.setlistById(sl.id);
-      if (ja && (ja.updatedAt >= sl.updatedAt || !be.podeEditarSetlist(ja))) continue;
-      be.salvarSetlist(sl);
-      r++;
-    }
-    aviso.value = `${n} música(s) e ${r} repertório(s) importados`;
-  } catch {
-    aviso.value = 'JSON inválido';
-  }
   (e.target as HTMLInputElement).value = '';
+  let j: RawData;
+  try { j = JSON.parse(await f.text()) as RawData; }
+  catch { avisarErro('Esse arquivo não é um backup do Arion (JSON inválido).'); return; }
+  let songs, sets;
+  try {
+    // mescla: o que já existe só é trocado se o do arquivo for mais novo
+    songs = (j.songs ?? []).map(songFromRaw).filter((s) => {
+      const ja = be.songById(s.id);
+      return !ja || (ja.updatedAt < s.updatedAt && be.podeEditarSong(ja));
+    });
+    sets = (j.setlists ?? []).map(setlistFromRaw).filter((sl) => {
+      const ja = be.setlistById(sl.id);
+      return !ja || (ja.updatedAt < sl.updatedAt && be.podeEditarSetlist(ja));
+    });
+  } catch { avisarErro('Esse arquivo não é um backup do Arion.'); return; }
+  if (!songs.length && !sets.length) { avisar('Nada novo para importar: já está tudo aqui'); return; }
+  const n = `${songs.length} música(s) e ${sets.length} repertório(s)`;
+  emLote({ fazendo: `Importando ${n}…`, feito: `${n} importados` }, () => {
+    for (const s of songs) {
+      const ja = be.songById(s.id);
+      be.salvarSong(ja ? { ...s, dono: ja.dono, donoNome: ja.donoNome, editores: ja.editores } : s);
+    }
+    for (const sl of sets) be.salvarSetlist(sl);
+  });
 }
 
 // ---- músicas repetidas no acervo ----
@@ -174,7 +177,6 @@ async function limparRepetidas() {
         </div>
         <p class="faint dica">Mesmo formato do backup do app. Importar mescla em
           {{ cloud.grupo?.nome ?? 'sua biblioteca' }} (não apaga nada).</p>
-        <p v-if="aviso" class="ok">{{ aviso }}</p>
         <button class="btn text" @click="abrir({ nome: 'atividade' })">Ver histórico</button>
       </section>
 

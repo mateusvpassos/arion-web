@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import Diagrama from '../components/Diagrama.vue';
 import { wordMusica, imagemMusica } from '../exportar';
 import { live, seguindo, conduzindo, publicarNav, publicarRolagem, ouvir } from '../live';
+import { executar } from '../avisos';
 import AppBar from '../components/AppBar.vue';
 import ChordChart from '../components/ChordChart.vue';
 import Permissoes from '../components/Permissoes.vue';
@@ -95,16 +96,16 @@ onBeforeUnmount(() => cancelAnimationFrame(raf));
 function setVel(delta: number) {
   const s = song.value;
   if (!s || !podeEditar.value) return;
-  be.salvarSong({ ...s, scrollSpeed: Math.min(200, Math.max(4, velocidade.value + delta)) });
+  be.salvarSong({ ...s, scrollSpeed: Math.min(200, Math.max(4, velocidade.value + delta)) }, null);
 }
 function velPadrao() {
   const s = song.value;
-  if (s?.scrollSpeed && podeEditar.value) be.salvarSong({ ...s, scrollSpeed: 0 });
+  if (s?.scrollSpeed && podeEditar.value) be.salvarSong({ ...s, scrollSpeed: 0 }, null);
 }
 function setCapo(d: number) {
   const s = song.value;
   if (!s || !podeEditar.value || s.capo + d < 0) return;
-  be.salvarSong({ ...s, capo: s.capo + d });
+  be.salvarSong({ ...s, capo: s.capo + d }, null);
 }
 
 // ---- metrônomo (clique curto pelo áudio do navegador) ----
@@ -135,8 +136,8 @@ function exporta(tipo: 'pdf' | 'docx' | 'img') {
   exportar.value = false;
   const m = mostrada.value!;
   if (tipo === 'pdf') abrir({ nome: 'imprimir', songId: props.id, setlistId: props.setlistId });
-  if (tipo === 'docx') wordMusica(m, prefixo.value);
-  if (tipo === 'img') imagemMusica(m, prefixo.value);
+  if (tipo === 'docx') executar({ fazendo: 'Gerando o Word…', feito: 'Word baixado' }, () => wordMusica(m, prefixo.value));
+  if (tipo === 'img') executar({ fazendo: 'Gerando a imagem…', feito: 'Imagem baixada' }, () => imagemMusica(m, prefixo.value));
 }
 const cheia = ref(false);
 function toggleCheia() {
@@ -222,15 +223,12 @@ const origem = computed(() => (song.value ? baseDe(song.value) : undefined));
 const novidade = computed(() => !!song.value && temNovidade(song.value));
 const verDiff = ref(false);
 const nomeNova = ref(false);
-const aviso = ref('');
 const minha = computed(() => !!song.value && (!song.value.dono || song.value.dono === eu.value));
 const diferente = computed(() => !!origem.value && !!song.value && resumoMudancas(origem.value, song.value).length > 0);
-function avisar(t: string) { aviso.value = t; setTimeout(() => (aviso.value = ''), 3000); }
 function publicarNova(nome: string) {
   nomeNova.value = false;
   if (!nome || !song.value || !origem.value) return;
   publicar(song.value, nome, obraDe(origem.value));
-  avisar(`Nova versão “${nome}” publicada no acervo`);
 }
 const sub = computed(() => {
   const s = song.value, m = mostrada.value;
@@ -275,7 +273,7 @@ const sub = computed(() => {
       <button v-else-if="origem" class="icon-btn" :title="`Ver no acervo (${rotulo(origem)} de ${nomeA(origem.dono)})`" :aria-label="`Ver no acervo (${rotulo(origem)} de ${nomeA(origem.dono)})`"
         @click="abrir({ nome: 'obra', obra: obraDe(origem), versaoId: origem.id })"><span aria-hidden="true" class="ms">public</span></button>
       <button v-else-if="cloud.user && minha && doGrupo" class="icon-btn" title="Publicar no acervo geral" aria-label="Publicar no acervo geral"
-        @click="publicar(song); avisar('Publicada no acervo geral')"><span aria-hidden="true" class="ms">publish</span></button>
+        @click="publicar(song)"><span aria-hidden="true" class="ms">publish</span></button>
       <button v-if="diferente" class="icon-btn" title="Publicar como nova versão no acervo" aria-label="Publicar como nova versão no acervo" @click="nomeNova = true">
         <span aria-hidden="true" class="ms">library_add</span></button>
       <template v-if="ativa && doGrupo">
@@ -309,10 +307,9 @@ const sub = computed(() => {
       <span aria-hidden="true" class="ms">new_releases</span>
       <span class="grow">A versão “{{ rotulo(origem) }}” mudou no acervo (revisão {{ origem.versao }}, por {{ nomeA(origem.por) }}).</span>
       <button class="btn text" @click="verDiff = !verDiff">{{ verDiff ? 'Esconder' : 'Ver o que mudou' }}</button>
-      <button class="btn tonal" :disabled="!podeEditar" @click="atualizarDoAcervo(song); avisar('Atualizada com a versão do acervo')">Atualizar</button>
+      <button class="btn tonal" :disabled="!podeEditar" @click="atualizarDoAcervo(song)">Atualizar</button>
     </div>
     <div v-if="novidade && origem && verDiff" class="cifra"><DiffView :antes="song" :depois="origem" /></div>
-    <p v-if="aviso" class="aviso no-print">{{ aviso }}</p>
     <div v-if="!cheia && song.notes" class="nota"><span aria-hidden="true" class="ms">sticky_note_2</span><i>{{ song.notes }}</i></div>
 
     <main class="cifra">
